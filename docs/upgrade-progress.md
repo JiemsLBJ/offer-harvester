@@ -59,6 +59,17 @@
 - 前端：`tsc --noEmit` 0 错误；`eslint` 0 错误；`next build` 成功；`next start` 生产启动 + 路由 200
 - 截图证据：`.evidence/`（亮/暗 × 1440/390，六个页面）
 
+## 本地提交与运行状态（最终）
+
+- 本地提交（未 push）：
+  - `c44d108` feat: unified job catalog with two-phase incremental sync
+  - `2495b1e` feat: retained review sessions and honest submission states
+  - `acb2061` feat: dual-site frontend and isolated public API
+- 正式实例运行中（真实数据库）：`python -m apply_bot.dashboard --prod` →
+  http://127.0.0.1:4173/jobs（4 个真实岗位：德勤 1 + 腾讯 3，均有详情）+ /dashboard。
+- providers.test.ts 适配新架构：runSync 增加服务注入点；tracker 读取失败现在
+  让整轮运行显式失败（不再静默跳过排除逻辑）；26/26 通过。
+
 ## 已知限制 / 待验收
 
 1. **真实门户 fill-only 未执行**：需要用户在场完成腾讯招聘扫码登录；命令已就绪（见使用说明）。
