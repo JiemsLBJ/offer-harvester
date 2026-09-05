@@ -16,41 +16,42 @@ function normalizeId(input: string): string | null {
   return null
 }
 
-export async function runDetail(opts: DetailOpts): Promise<number> {
+/** Fetch and parse one posting. Exported for pipeline reuse (sync_seen). */
+export async function fetchDetail(opts: DetailOpts) {
   const id = normalizeId(opts.id)
-  if (!id) {
-    writeError(`Could not parse a job ID from "${opts.id}"`, "BAD_ID")
-    return 1
-  }
-  try {
-    const html = await htmlFetch(`${DETAIL_URL}/${id}`)
-    if (!html) {
-      writeError("Job not found", "NOT_FOUND")
-      return 1
-    }
-    const job = parseJobDetail(html, id)
+  if (!id) throw new Error(`Could not parse a job ID from "${opts.id}"`)
+  const html = await htmlFetch(`${DETAIL_URL}/${id}`)
+  if (!html) throw new Error("Job not found")
+  return parseJobDetail(html, id)
+}
 
-    if (opts.format === "plain") {
-      const lines = [
-        job.title,
-        `${job.company || "—"} · ${job.location || "—"}`,
-        "",
-        job.seniority ? `Seniority: ${job.seniority}` : "",
-        job.employmentType ? `Employment: ${job.employmentType}` : "",
-        job.jobFunction ? `Function: ${job.jobFunction}` : "",
-        job.industries ? `Industries: ${job.industries}` : "",
-        "",
-        job.description || "(no description)",
-        "",
-        `URL: ${job.url}`,
-      ].filter((l) => l !== "")
-      process.stdout.write(lines.join("\n") + "\n")
-    } else {
-      process.stdout.write(JSON.stringify(job, null, 2) + "\n")
-    }
-    return 0
+export async function runDetail(opts: DetailOpts): Promise<number> {
+  let job: Awaited<ReturnType<typeof fetchDetail>>
+  try {
+    job = await fetchDetail(opts)
   } catch (e) {
-    writeError(e instanceof Error ? e.message : String(e), "DETAIL_FAILED")
+    const message = e instanceof Error ? e.message : String(e)
+    writeError(message, /not found/i.test(message) ? "NOT_FOUND" : /parse/.test(message) ? "BAD_ID" : "DETAIL_FAILED")
     return 1
   }
+
+  if (opts.format === "plain") {
+    const lines = [
+      job.title,
+      `${job.company || "—"} · ${job.location || "—"}`,
+      "",
+      job.seniority ? `Seniority: ${job.seniority}` : "",
+      job.employmentType ? `Employment: ${job.employmentType}` : "",
+      job.jobFunction ? `Function: ${job.jobFunction}` : "",
+      job.industries ? `Industries: ${job.industries}` : "",
+      "",
+      job.description || "(no description)",
+      "",
+      `URL: ${job.url}`,
+    ].filter((l) => l !== "")
+    process.stdout.write(lines.join("\n") + "\n")
+  } else {
+    process.stdout.write(JSON.stringify(job, null, 2) + "\n")
+  }
+  return 0
 }

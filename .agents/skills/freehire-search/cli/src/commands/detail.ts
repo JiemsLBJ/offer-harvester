@@ -23,43 +23,48 @@ function renderPlain(job: JobDetailResult): string {
   return lines.join("\n")
 }
 
-export async function runDetail(opts: DetailOpts): Promise<number> {
+/** Fetch one posting from the public API. Exported for pipeline reuse (sync_seen). */
+export async function fetchDetail(opts: DetailOpts): Promise<JobDetailResult> {
   const slug = normalizeSlug(opts.id)
   if (!slug) {
-    writeError(`could not parse a freehire slug from "${opts.id}"`, "BAD_ID")
-    return 1
+    throw new Error(`could not parse a freehire slug from "${opts.id}"`)
   }
-  try {
-    const env = await apiGet<FreehireJob>(`/api/v1/jobs/${encodeURIComponent(slug)}`)
-    if (!env) {
-      writeError("job not found", "NOT_FOUND")
-      return 1
-    }
-    const job = toDetail(env.data)
+  const env = await apiGet<FreehireJob>(`/api/v1/jobs/${encodeURIComponent(slug)}`)
+  if (!env) {
+    throw new Error("job not found")
+  }
+  return toDetail(env.data)
+}
 
-    if (opts.format === "plain") {
-      const lines = [
-        job.title,
-        `${job.company || "—"} · ${job.location || "—"}`,
-        job.date ? `Posted: ${job.date.slice(0, 10)}` : "",
-        job.seniority ? `Seniority: ${job.seniority}` : "",
-        job.category ? `Category: ${job.category}` : "",
-        job.employment_type ? `Employment: ${job.employment_type}` : "",
-        job.salary ? `Salary: ${job.salary}` : "",
-        job.skills.length ? `Skills: ${job.skills.join(", ")}` : "",
-        "",
-        job.description || "(no description)",
-        "",
-        `URL: ${job.url}`,
-        `slug: ${job.id}`,
-      ].filter((l) => l !== "")
-      process.stdout.write(lines.join("\n") + "\n")
-    } else {
-      process.stdout.write(JSON.stringify(job, null, 2) + "\n")
-    }
-    return 0
+export async function runDetail(opts: DetailOpts): Promise<number> {
+  let job: JobDetailResult
+  try {
+    job = await fetchDetail(opts)
   } catch (e) {
-    writeError(e instanceof Error ? e.message : String(e), "DETAIL_FAILED")
+    const message = e instanceof Error ? e.message : String(e)
+    writeError(message, /not found/i.test(message) ? "NOT_FOUND" : /parse/.test(message) ? "BAD_ID" : "DETAIL_FAILED")
     return 1
   }
+
+  if (opts.format === "plain") {
+    const lines = [
+      job.title,
+      `${job.company || "—"} · ${job.location || "—"}`,
+      job.date ? `Posted: ${job.date.slice(0, 10)}` : "",
+      job.seniority ? `Seniority: ${job.seniority}` : "",
+      job.category ? `Category: ${job.category}` : "",
+      job.employment_type ? `Employment: ${job.employment_type}` : "",
+      job.salary ? `Salary: ${job.salary}` : "",
+      job.skills.length ? `Skills: ${job.skills.join(", ")}` : "",
+      "",
+      job.description || "(no description)",
+      "",
+      `URL: ${job.url}`,
+      `slug: ${job.id}`,
+    ].filter((l) => l !== "")
+    process.stdout.write(lines.join("\n") + "\n")
+  } else {
+    process.stdout.write(JSON.stringify(job, null, 2) + "\n")
+  }
+  return 0
 }

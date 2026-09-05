@@ -22,6 +22,7 @@ STATUS_ORDER = {
     "blocked": 1,
     "filled": 2,
     "cancelled": 2,
+    "submission_unknown": 3,
     "applied": 3,
     "interview": 4,
     "offer": 5,
@@ -40,6 +41,8 @@ STATUS_ALIASES = {
     "screening": "interview",
     "closed": "withdrawn",
 }
+# 点击提交但未取得明确回执：结果待核实，禁止盲目重试提交。
+SUBMISSION_PENDING_STATUSES = {"submission_unknown"}
 
 
 def now() -> str:

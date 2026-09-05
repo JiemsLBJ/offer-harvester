@@ -136,48 +136,73 @@ describe("search orchestration", () => {
   })
 })
 
-describe("seen_jobs integration without personal files or network", () => {
-  const old = { title: "Data Intern", company: "Example", url: "https://jobs.lever.co/demo/old", first_seen: "2026-08-01", deadline: null, fit: "high", status: "applied", portal: "websearch", source: "websearch", score: 91, flags: ["preserve"] }
+describe("unified catalog sync integration without personal files or network", () => {
   const args = ["--sources", "company", "--keyword", "data", "--location", ""]
-  test("write dedupes URL and company/title, excludes tracker, preserves ranking and uses unknown", async () => {
-    let written: any, events: any[] = []
+  const fetchResults = (results: any[]) => ({ meta: { warnings: ["example partial"], runs: [{ company: "Example", status: "partial" }] }, results })
+
+  test("write path plans before details and commits via the catalog service", async () => {
+    const calls: Array<{ command: string; payload: any; args: string[] }> = []
     await runSync([...args, "--write"], {
-      readSeen: async () => ({ legacy: structuredClone(old) }),
       readTrackerKeys: async () => new Set([roleKey("Tracked", "Analyst")]),
-      fetchPortal: async () => ({ meta: { warnings: ["example partial"], runs: [{ company: "Example", status: "partial" }] }, results: [
-        { id: "dup-url", company: "Another spelling", title: "Another title", url: old.url + "?utm_source=new" },
-        { id: "dup-role", company: " example ", title: " DATA Intern ", url: "https://jobs.lever.co/demo/alternate" },
+      pythonService: async (command, payload, cmdArgs = []) => {
+        calls.push({ command, payload, args: cmdArgs })
+        if (command === "ingest-seen") return { entries: 0, ranked: 0, expired: 0, missing_in_catalog: 0 }
+        if (command === "plan") {
+          return {
+            claim_token: "token-1",
+            decisions: payload.items.map((item: any) => ({
+              ...item, job_id: `id-${item.source_job_id}`,
+              action: item.source_job_id === "fresh" ? "fetch_detail" : "skip_unchanged",
+              plan_reason: item.source_job_id === "fresh" ? "新岗位，尚无详情" : "已有详情且列表无变化信号",
+            })),
+          }
+        }
+        return { stats: { list_requests: 1, detail_requests: 1, detail_cache_hits: 1, added: 1, updated: 0, unchanged: 1, suspected_duplicates: 0, failures: 0, truncated: false, partial: true }, run_id: "run-1" }
+      },
+      fetchPortal: async () => fetchResults([
         { id: "tracked", company: "Tracked", title: "Analyst", url: "https://jobs.lever.co/demo/tracked" },
         { id: "fresh", company: "Example", title: "数据分析实习", url: "https://jobs.lever.co/demo/fresh" },
-      ] }),
-      writeSeen: async value => { written = structuredClone(value) },
-      appendSourceRun: async event => { events.push(event) },
+        { id: "cached", company: "Example", title: "Data", url: "https://jobs.lever.co/demo/cached" },
+      ]),
     })
-    expect(Object.keys(written)).toEqual(["legacy", "company:fresh"])
-    expect(written.legacy).toEqual(old)
-    expect(written["company:fresh"].fit).toBe("unknown")
-    expect(written["company:fresh"].portal).toBe("company-careers-search")
-    expect(events[0].status).toBe("warning")
-    expect(events[0].details.company_runs).toHaveLength(1)
+    const commands = calls.map((c) => c.command)
+    expect(commands).toEqual(["ingest-seen", "plan", "commit"])
+    const planCall = calls[1]!
+    expect(planCall.payload.items).toHaveLength(3)
+    const commitCall = calls[2]!
+    // 预览语义不适用（--write）：commit 收到 claim_token 与运行元数据
+    expect(commitCall.payload.claim_token).toBe("token-1")
+    expect(commitCall.payload.run.portal).toBe("company")
+    expect(commitCall.payload.run.partial).toBe(true)
+    expect(commitCall.payload.run.list_requests).toBe(1)
+    expect(commitCall.payload.items.find((i: any) => i.source_job_id === "fresh").detail_status).toBeUndefined()
   })
-  test("preview writes neither seen nor source logs", async () => {
-    let writes = 0
+
+  test("preview never commits and plans without claims", async () => {
+    const commands: string[] = []
     await runSync(args, {
-      readSeen: async () => ({}), readTrackerKeys: async () => new Set(),
-      fetchPortal: async () => ({ results: [{ id: "fresh", company: "Example", title: "Data", url: "https://jobs.lever.co/demo/fresh" }] }),
-      writeSeen: async () => { writes++ }, appendSourceRun: async () => { writes++ },
+      readTrackerKeys: async () => new Set(),
+      pythonService: async (command, payload, cmdArgs = []) => {
+        commands.push(command + (cmdArgs.length ? ":" + cmdArgs.join(",") : ""))
+        if (command === "ingest-seen") return { entries: 0, ranked: 0, expired: 0, missing_in_catalog: 0 }
+        if (command === "plan") return { claim_token: null, decisions: payload.items.map((item: any) => ({ ...item, job_id: "x", action: "fetch_detail", plan_reason: "新岗位，尚无详情" })) }
+        throw new Error("preview must not commit")
+      },
+      fetchPortal: async () => fetchResults([{ id: "fresh", company: "Example", title: "Data", url: "https://jobs.lever.co/demo/fresh" }]),
     })
-    expect(writes).toBe(0)
+    expect(commands).toEqual(["ingest-seen", "plan:--no-claims"])
   })
-  test("state read failure stops before scan/write, and company-only flags cannot be silently ignored", async () => {
+
+  test("flag validation still stops before any service call", async () => {
     let touched = false
-    await expect(runSync([...args, "--write"], {
-      readSeen: async () => { throw new Error("corrupt state") },
-      writeSeen: async () => { touched = true },
-    })).rejects.toThrow("corrupt state")
-    expect(touched).toBe(false)
     await expect(runSync(["--companies", "deepseek"])).rejects.toThrow("--sources company")
     await expect(runSync([...args, "--company-max-pages", "0"])).rejects.toThrow("1–10")
+    // 新契约：tracker 读取损坏必须让整轮运行失败，而不是静默跳过排除逻辑。
+    await expect(runSync([...args, "--write"], {
+      readTrackerKeys: async () => { throw new Error("corrupt state") },
+      pythonService: async () => { touched = true; return {} },
+    })).rejects.toThrow("corrupt state")
+    expect(touched).toBe(false)
   })
 })
 

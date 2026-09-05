@@ -15,9 +15,10 @@ SEEN_JOBS_JSON = WORKSPACE / "job_scraper" / "seen_jobs.json"
 
 # 专用 Chrome 用户数据目录：首次运行时打开浏览器由用户扫码登录一次，之后复用会话
 CHROME_PROFILE_DIR = AUTOMATION_DIR / "apply_bot" / ".chrome-profile"
-STATE_DIR = AUTOMATION_DIR / "apply_bot" / "state"
+STATE_DIR = Path(os.environ.get("OH_STATE_DIR") or (AUTOMATION_DIR / "apply_bot" / "state"))
 APPLY_LOG = STATE_DIR / "apply_log.json"
-APPLICATION_DB = STATE_DIR / "job_search.db"
+# 业务 SQLite；测试可用 OH_DB_PATH 指到临时目录，避免触碰真实数据。
+APPLICATION_DB = Path(os.environ.get("OH_DB_PATH") or (STATE_DIR / "job_search.db"))
 SUPPLEMENTAL_PROFILE_JSON = AUTOMATION_DIR / "profile" / "supplemental_profile.json"
 PROFILE_UPDATE_LOG = STATE_DIR / "profile_updates.json"
 SOURCE_RUN_LOG = STATE_DIR / "source_runs.jsonl"
