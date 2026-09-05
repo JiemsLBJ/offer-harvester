@@ -12,10 +12,35 @@ import traceback
 from pathlib import Path
 from typing import Any
 
-from . import config, form_learning, materials, model, state
+from . import browser_session, config, form_learning, materials, model, state
 from .browser import BrowserError, launch, record_browser_event, wait_for_login
 from .portals import adapter_for_url
 from .portals.base import Blocked, JobInfo, dump_form_snapshot
+
+
+def _register_review_tab(session: dict[str, Any] | None, page: Any, entry: dict[str, Any],
+                         job: JobInfo | None, url: str) -> None:
+    """把审核标签页登记进映射（R5）：看板可定位、聚焦、重连原页面。"""
+    if session is None:
+        return
+    try:
+        from urllib.parse import urlsplit
+
+        parts = urlsplit(url or (job.url if job else ""))
+        needle = f"{parts.netloc}{parts.path}"
+        target_id = browser_session.tab_target_id(session, needle) if needle else None
+        if not target_id:
+            return
+        browser_session.register_tab(
+            session_id=str(session.get("session_id")),
+            target_id=target_id,
+            url=job.url if job else url,
+            job_id=str(entry.get("job_id") or ""),
+            application_id=str(entry.get("application_id") or ""),
+            tab_key=str(entry.get("application_id") or entry.get("job_id") or ""),
+        )
+    except Exception as error:
+        record_browser_event("tab_register_failed", error_type=type(error).__name__)
 
 
 def _save_probe(error: Blocked, page: Any, job: JobInfo | None, url: str, profile: dict[str, Any]) -> None:
@@ -204,13 +229,18 @@ def prepare_all(entries: list[dict[str, Any]], resumes: list[Path]) -> int:
     profile = model.load_profile()
     playwright = None
     results: list[dict[str, Any]] = []
+    session: dict[str, Any] | None = None
     try:
         playwright, context, first_page = launch(headless=False, retain_on_exit=True)
+        session = getattr(playwright, "session", None)
         for offset, (entry, resume) in enumerate(zip(entries, prepared_resumes)):
             page = first_page if offset == 0 else context.new_page()
             page.bring_to_front()
             print(f"\n{'=' * 64}\n准备第 {offset + 1}/{len(entries)} 个申请标签页\n{'=' * 64}")
-            results.append(_prepare_one(page, entry, resume, profile, offset + 1))
+            result = _prepare_one(page, entry, resume, profile, offset + 1)
+            _register_review_tab(session, page, entry,
+                                 None, str(result.get("url") or entry.get("url") or ""))
+            results.append(result)
 
         print("\n所有申请页处理完毕（未提交）：")
         for result in results:

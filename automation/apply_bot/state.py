@@ -39,10 +39,14 @@ def record(
     error: str | None = None,
     steps: list[str] | None = None,
 ) -> dict[str, Any]:
-    """status: drafted / filled / submitted / blocked / probe（中途状态见 steps）。
+    """status: drafted / filled / submitted / submission_unknown / blocked / probe（中途状态见 steps）。
 
     返回本条记录（供打印）。重复投递同一 公司+岗位 时保留旧的回执，不做覆盖。
+    状态推进与 application_store 同序：已提交（或有明确回执）不被降级；
+    submission_unknown（点了提交但无回执）只能被带明确回执的 submitted 取代。
     """
+    from .application_store import STATUS_ORDER, normalize_status
+
     log = load()
     key = f"{company}:{title}"
     entry = {
@@ -58,8 +62,16 @@ def record(
         "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
     existing = log["applications"].get(key)
-    if existing and existing.get("status") == "submitted":
-        return existing  # 已提交成功：不再改动
+    if existing:
+        old_status = normalize_status(existing.get("status"))
+        incoming = normalize_status(status)
+        if old_status == "applied" and existing.get("status") == "submitted":
+            return existing  # 已提交成功：不再改动
+        if STATUS_ORDER.get(old_status, 0) > STATUS_ORDER.get(incoming, 0) and not receipt:
+            # 低阶状态（filled/blocked 等）不得覆盖 submission_unknown/submitted
+            entry["status"] = existing.get("status")
+        elif old_status in {"submission_unknown"} and incoming == "applied" and receipt:
+            entry["status"] = "submitted"  # 明确回执取代未知
     log["applications"][key] = entry
     save(log)
     try:
@@ -67,7 +79,7 @@ def record(
         from . import application_store
 
         application_store.record_application(
-            portal, company, title, url, status, resume=resume, receipt=receipt,
+            portal, company, title, url, entry["status"], resume=resume, receipt=receipt,
             error=error, steps=steps, created_at=entry["ts"],
         )
     except Exception as e:
@@ -83,4 +95,13 @@ def is_submitted(portal: str, company: str, title: str) -> bool:
     for key, e in log["applications"].items():
         if e.get("company") == company and e.get("title") == title and e.get("portal") == portal:
             return e.get("status") == "submitted"
+    return False
+
+
+def submission_locked(portal: str, company: str, title: str) -> bool:
+    """已提交、或提交结果不确定（无回执）时禁止自动重试提交。"""
+    log = load()
+    for e in log["applications"].values():
+        if e.get("company") == company and e.get("title") == title and e.get("portal") == portal:
+            return e.get("status") in {"submitted", "submission_unknown"}
     return False

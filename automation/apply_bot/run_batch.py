@@ -66,10 +66,10 @@ def build_queue(source: str, queue_file: Path | None, min_fit: list[str], portal
         if portal_filter and not any(p in str(e.get("portal", "")) for p in portal_filter):
             continue
         out.append(e)
-    # 去除已提交
+    # 去除已提交 / 提交结果不确定的记录（unknown 禁止盲目重试提交）
     res: list[dict[str, Any]] = []
     for e in out:
-        if state.is_submitted(str(e.get("portal", "")), e.get("company", ""), e.get("title", "")):
+        if state.submission_locked(str(e.get("portal", "")), e.get("company", ""), e.get("title", "")):
             continue
         res.append(e)
     return res

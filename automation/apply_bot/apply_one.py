@@ -63,7 +63,8 @@ def run(url: str, *, portal: str | None = None, cv: Path | None = None,
         expect_company: str | None = None, expect_title: str | None = None,
         probe: bool = False, fill_only: bool = False,
         review: bool = False, update_tracker: bool = True,
-        headless: bool = False, profile_dir: Path | None = None) -> int:
+        headless: bool = False, profile_dir: Path | None = None,
+        job_id: str = "", application_id: str = "") -> int:
     config.ensure_dirs()
     profile = model.load_profile()
     adapter = adapter_for_name(portal) if portal else adapter_for_url(url)
@@ -186,6 +187,23 @@ def run(url: str, *, portal: str | None = None, cv: Path | None = None,
             print(f"（表单学习未完成: {e}；不影响本次人工检查）")
         print(f"已填写完成并记录（{record['status']}），校验问题 {len(issues)} 项。")
 
+        # R5：审核模式登记标签页映射（看板可定位/聚焦/重连原页面）。
+        if review and not headless:
+            try:
+                from . import browser_session
+
+                runtime_session = getattr(p, "session", None)
+                if runtime_session:
+                    browser_session.register_tab(
+                        session_id=str(runtime_session.get("session_id")),
+                        target_id=browser_session.tab_target_id(
+                            runtime_session, job.url.split("//", 1)[-1].split("/", 1)[-1][:60]) or "",
+                        url=job.url, job_id=job_id, application_id=application_id,
+                        tab_key=application_id or job_id,
+                    )
+            except Exception as register_error:
+                print(f"（标签页映射登记失败: {register_error}；不影响审核流程）")
+
         # 验证模式：填写+校验+截图证据后即退出，不进入提交确认、不写追踪表
         if fill_only:
             try:
@@ -225,13 +243,25 @@ def run(url: str, *, portal: str | None = None, cv: Path | None = None,
         adapter.submit(page, job)
         stage = "等待提交回执"
         receipt = adapter.wait_receipt(page, job)
-        final = state.record(adapter.name, job.company, job.title, job.url, "submitted",
-                             resume=resume_record,
-                             receipt=receipt, steps=steps + ["提交"])
-        if update_tracker:
+        if receipt:
+            final = state.record(adapter.name, job.company, job.title, job.url, "submitted",
+                                 resume=resume_record,
+                                 receipt=receipt, steps=steps + ["提交"])
+        else:
+            # R6：点击提交但没有明确回执 ≠ 提交成功。写 submission_unknown，
+            # 阻止自动重试提交；回执与页面由用户核实。
+            final = state.record(adapter.name, job.company, job.title, job.url, "submission_unknown",
+                                 resume=resume_record, error="已执行提交但未检测到明确回执",
+                                 steps=steps + ["提交（无明确回执）"])
+        if update_tracker and receipt:
             tracker.upsert(job.company, job.title, portal=adapter.name, url=job.url,
                            cv_file=resume_record or "", deadline="")
-        print(f"✔ 已提交：{job.company} {job.title}（回执: {receipt or '未检测到明确回执，请人工确认页面'}）")
+        if receipt:
+            print(f"✔ 已提交：{job.company} {job.title}（回执: {receipt}）")
+        else:
+            print(f"⚠ 已执行提交动作但未检测到明确回执：{job.company} {job.title}\n"
+                  f"  已记录为 submission_unknown（结果待核实）；请在浏览器中人工确认，"
+                  f"确认后用看板或 python -m apply_bot.review_submit 更新结果。自动重试已被阻止。")
         print(f"  记录: {config.APPLY_LOG}")
         return 0
     except Blocked as e:
@@ -325,6 +355,8 @@ def main(argv: list[str] | None = None) -> int:
         "--profile-dir", type=Path,
         help="使用独立 Chrome 登录档案目录（可同时保留另一站点的审核浏览器）",
     )
+    ap.add_argument("--job-id", default="", help="统一目录 job_id（用于看板标签页映射）")
+    ap.add_argument("--application-id", default="", help="申请记录 ID（用于看板标签页映射）")
     ap.add_argument("--selfcheck", action="store_true", help="检查环境，不启动浏览器")
     args = ap.parse_args(argv)
 
@@ -340,7 +372,8 @@ def main(argv: list[str] | None = None) -> int:
                expect_company=args.expect_company, expect_title=args.expect_title,
                probe=args.probe, fill_only=args.fill_only,
                review=args.review, update_tracker=not args.no_tracker,
-               headless=args.headless, profile_dir=args.profile_dir)
+               headless=args.headless, profile_dir=args.profile_dir,
+               job_id=args.job_id, application_id=args.application_id)
 
 
 if __name__ == "__main__":
