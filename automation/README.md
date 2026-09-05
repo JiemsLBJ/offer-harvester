@@ -123,7 +123,15 @@ python -m apply_bot.email_apply prepare --recipient "jobs@example.com" --subject
 9. **审核浏览器独立保活**：`--review` 与 `--retain-all` 通过仅绑定 `127.0.0.1` 的调试端口
    连接独立系统 Chrome。脚本结束、填写被阻塞或自动化报错时只断开 Playwright，页面继续
    保留到用户手动关闭；异常阶段写入本机 `state/browser_events.jsonl`，URL 会去掉查询参数和
-   fragment，且不记录表单值、Cookie 或令牌。
+   fragment，且不记录表单值、Cookie 或令牌。会话登记与归属校验（PID+创建时间+CDP）在
+   `browser_session.py`：`python -m apply_bot.browser_session status|tabs|stop` 可管理；
+   看板「聚焦页面」按标签页映射切回原页面（不刷新、不重填）。
+
+10. **提交状态不虚报**：点击提交但没有明确站点回执时记录为 `submission_unknown`
+   （结果待核实），并阻止自动重试提交；只有明确回执才写 submitted/applied。
+   人工核实后可用看板或 `python -m apply_bot.review_submit --application <ID>
+   --mark-submitted "说明"` 标记（来源 user_reported）。恢复审核任务后的显式提交：
+   `python -m apply_bot.review_submit --application <ID>`（逐次确认，保留页面）。
 
 ## 抓取 CLI 使用
 
@@ -137,11 +145,21 @@ bun run .agents/skills/shixiseng-search/cli/src/cli.ts search -q "数据分析" 
 bun run .agents/skills/shixiseng-search/cli/src/cli.ts detail inn_xxx --format plain
 ```
 
-## 发现入库（自动化通道）
+## 发现入库（两阶段增量通道）
 
-`sync_seen.ts` 直接调用实习僧、腾讯、LinkedIn、FreeHire、Hotjob（默认德勤）五个 CLI 的搜索函数，把真实岗位按 `/scrape` 的 schema
-合并进 `job_scraper/seen_jobs.json`（seen 去重 + tracker 排除）。默认开启
-**确定性快速匹配**（`--auto-fit`）：标题含"数据分析/量化/行业研究"等强信号词
+`sync_seen.ts` 现在写入**统一岗位目录**（SQLite：`apply_bot/state/job_search.db` 中的
+jobs/job_sources/job_decisions 表），`job_scraper/seen_jobs.json` 只是每次自动再生的
+兼容视图。流程：列表抓取（每次同步可重读）→ `job_service plan`（在发详情请求前判定
+哪些岗位真的需要详情）→ 仅对候选抓详情 → `job_service commit`（事务落库 + 运行计数）。
+
+- 已有可用详情且列表无变化信号的岗位：零详情请求、零重复评分、零重复队列项。
+- 列表自带完整 JD（公司官网源）时直接使用，不发详情请求。
+- 失败的详情不标完成；连续失败 3 次暂停，`--refresh-details` 显式恢复（详情 TTL 默认关闭）。
+- 每轮运行的列表/详情请求数、缓存命中、新增/更新/未变化、疑似重复、truncated/partial
+  全部入库，来源监控页可查。
+- `/rank` 对 seen_jobs.json 的编辑会在下一次同步开始时被 `ingest-seen` 自动吸收回目录。
+
+默认开启**确定性快速匹配**（`--auto-fit`）：标题含"数据分析/量化/行业研究"等强信号词
 → `fit: high`，"研究员/金融/策略"→ `medium`，否则 `unknown`（改进型只升不降，
 绝不虚标；`unknown` 交 `/rank` 或人工评估）：
 
@@ -199,6 +217,17 @@ BOSS只读用户指定页面。51job、智联发现、猎聘、拉勾、牛客�
 QQ 邮箱发送使用 `smtp.qq.com:465`，账号和授权码只从当前终端环境变量读取。Gmail 插件
 若已安装可作为 OAuth 通道，但必须先检查实际可用的草稿/发送能力，并保留同样的单封确认。
 
+## 旧数据迁移
+
+```bash
+cd automation
+python -m apply_bot.migrate_legacy migrate --mode preview   # 临时库演练，不写业务数据
+python -m apply_bot.migrate_legacy migrate --mode apply     # 自动备份到 state/backups/ 后应用
+python -m apply_bot.migrate_legacy restore --backup stateackups\migration-<时间戳>
+```
+
+报告（seen key → job_id 映射、未判定项）写入 `state/migration/`；可重复执行（幂等）。
+
 ## 回归测试（无浏览器）
 
 ### 原生公司官网采集
@@ -224,7 +253,11 @@ API 受限时停下并报告；不会自动登录、伪装绕过风控或运行�
 ### 原有投递回归
 
 ```bash
-python automation/apply_bot/tests/test_core.py   # 无 pytest 环境直跑
+python automation/apply_bot/tests/test_core.py                    # 投递核心回归
+python automation/apply_bot/tests/test_job_catalog.py             # 目录/迁移/采集边界
+python automation/apply_bot/tests/test_submission_states.py       # 提交状态机
+python automation/apply_bot/tests/test_dashboard_api.py           # HTTP API（先起服务）
+python automation/apply_bot/tests/test_browser_session_integration.py  # 真实 Chrome 跨进程
 pytest automation/apply_bot/tests/test_core.py   # CI / 正常环境
 ```
 
@@ -261,6 +294,7 @@ pytest automation/apply_bot/tests/test_core.py   # CI / 正常环境
 - **智联「立即投递」可能是一键提交**：确认前绝不点击岗位页按钮，先在独立简历中心
   上传或核验简历；只有终端确认关卡收到 `y` 后才点击。
 - **`--fill-only` 不进入提交确认**；不加 `--review` 时仍沿用运行结束即关闭浏览器的行为。
+  本机双站（岗位发现 + 投递看板）见 `automation/dashboard/README.md` 与 `docs/usage.md`。
   单岗位加 `--review` 后使用独立 Chrome，脚本结束只断开自动化，页面不会被关闭；多岗位
   使用 `--retain-all`，系统只启动一个独立 Chrome，为每个岗位保留标签页。审核后由用户
   手动关闭窗口，期间不会调用任何最终提交按钮。不同站点需要并行保留或隔离登录态时，使用

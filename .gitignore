@@ -127,3 +127,6 @@ automation/.tmp/
 # Brainstorm mockups (superpowers visual companion) - never ship
 .superpowers/
 *.tsbuildinfo
+
+# 验收证据截图(本机)
+.evidence/

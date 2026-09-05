@@ -10,9 +10,11 @@ ZCode/GLM、Gemini CLI 等)按本文件接入:先读结构,再守红线,然后�
 
 ## 目录结构(薄指针设计)
 
-- **`.claude/commands/`** —— 全部工作流的权威规范:`/setup` `/scrape` `/rank`
-  `/apply` `/apply-auto` `/apply-email` `/interview` `/outcome` `/html-report` 等。
+- **`.claude/commands/`** —— 工作流的权威规范:`/setup` `/rank` `/apply`
+  `/apply-auto` `/apply-email` `/interview` `/outcome` `/html-report` 等。
   执行任何工作流前,先读对应命令文件,不要凭记忆自由发挥。
+  注意:`/scrape` 不在本目录,权威入口是
+  `.claude/skills/job-scraper/SKILL.md`(frontmatter name: scrape)。
 - **`.claude/skills/`** —— 核心技能:`job-application-assistant`(评估/简历/求职信/
   面试框架)、`job-scraper`(搜索编排)、`upskill`(技能差距分析)。
 - **`.agents/skills/`** —— 门户搜索 CLI(可移植 Agent Skills 格式,每个目录一个
@@ -23,6 +25,16 @@ ZCode/GLM、Gemini CLI 等)按本文件接入:先读结构,再守红线,然后�
 - **`company-careers-search`** —— 原生公司官网采集：美团、飞书招聘、Moka、
   Greenhouse、Lever、Ashby。配置公司列表即可扩展同类官网，不依赖外部 career-ops。
   `sync_seen.ts --sources company` 可入库，实际覆盖与失败见每次 `meta.runs`。
+- **统一岗位目录（2026-09 升级）** —— `apply_bot/job_identity.py` + `apply_bot/job_catalog.py`
+  + `apply_bot/job_service.py`：SQLite 中的岗位目录/来源引用/私人决策是唯一权威,
+  `job_scraper/seen_jobs.json` 只是可再生兼容视图（`ingest-seen` 吸收 /rank 编辑,
+  `export-seen` 再生视图）。任何写入走 `bun run automation/sync_seen.ts`（两阶段）
+  或 `python -m apply_bot.discover`，不要直接手写 seen_jobs.json。
+- **常驻审核浏览器（R5）** —— `apply_bot/browser_session.py`：
+  `python -m apply_bot.browser_session start|status|tabs|stop`；
+  标签页映射让看板可定位/聚焦/重连原页面。
+- **旧数据迁移（R4）** —— `apply_bot/migrate_legacy.py`：
+  `python -m apply_bot.migrate_legacy migrate --mode preview|apply`、`restore --backup <目录>`。
 - **`automation/`** —— 自动投递管线。**动手前先读 `automation/README.md`**:
   - 事实源:`automation/profile/profile.json`(结构化档案,从
     `profile.example.json` 复制后填写)与 `job_search_tracker.csv`(追踪表)。

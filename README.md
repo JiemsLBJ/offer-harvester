@@ -361,7 +361,15 @@ bun run automation/sync_seen.ts --sources company --companies deepseek,zhipu --k
 
 JSON 输出可以进入去重、评分和追踪流程；Plain 输出适合快速复制到对话或笔记中。
 
-## 本地进度看板
+## 本地进度看板与岗位发现（双站）
+
+2026-09 升级后，本机控制台分为两个入口，共用同一前端与 API：
+
+- **岗位发现**（`/jobs`、`/jobs/<jobId>`）：统一岗位目录的公开字段视图；
+  搜索、筛选、排序、分页与选中岗位全部反映到 URL，刷新与分享链接行为一致。
+  岗位事实来自两阶段增量同步（已缓存详情的旧岗位默认零重复请求）。
+- **投递看板**（`/dashboard`）：申请记录、状态流转、下一步日期、资料缺口、
+  来源健康、常驻审核浏览器状态与「聚焦页面」集中在一个工作台。
 
 看板将申请记录、状态流转、最近活动、渠道分布、下一步日期、资料缺口和来源健康集中在一个界面。
 
@@ -380,9 +388,12 @@ cd automation
 python -m apply_bot.dashboard
 ~~~
 
-- 页面：<http://127.0.0.1:4173/>
-- 本地 API：<http://127.0.0.1:8765/api/dashboard>
+- 岗位发现：<http://127.0.0.1:4173/jobs>（本机默认入口 `/` 跳转到这里）
+- 投递看板：<http://127.0.0.1:4173/dashboard>
+- 本地 API：<http://127.0.0.1:8765/api/jobs>（公开字段白名单）
 - 按 <code>Ctrl+C</code> 同时停止两项服务
+- 生产构建启动：<code>python -m apply_bot.dashboard --prod</code>（先在 dashboard/ 运行 npm run build）
+- 完整使用说明（迁移、准备队列、浏览器会话、公开只读模式）见 [docs/usage.md](docs/usage.md)
 
 只需要 API 时：
 

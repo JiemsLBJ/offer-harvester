@@ -1,15 +1,29 @@
-# 求职进度中心
+# Offer Harvester 双站：岗位发现 + 求职进度中心
 
-本机私有的投递状态与表单学习控制台。页面读取
-`automation/apply_bot/state/job_search.db`，并在启动时兼容导入已有的
-`apply_log.json` 与 `job_search_tracker.csv`。
+本机两个入口共用一个 Next.js 前端（`automation/dashboard/`）与一个 Python API
+（`python -m apply_bot.dashboard`，端口 8765）：
+
+- **岗位发现** `/jobs`、`/jobs/<jobId>`：统一岗位目录的公开字段视图
+  （搜索/城市/来源/工作模式/在招状态/排序/分页/facets 全部反映到 URL）。
+  私人叠加（收藏、队列、匹配度）走独立私人接口；公开接口不接受也不输出任何
+  依赖个人档案的字段。
+- **投递看板（私人）** `/dashboard`：总览（今日待办/待审核/资料缺口/临近截止/
+  面试/结果待核实/当前浏览器）、投递管线（看板+紧凑列表）、资料缺口、来源监控
+  （每轮运行的列表/详情请求数、缓存命中、新增/更新/未变化、失败、truncated）。
+- 后台任务：来源刷新与自动填写在单 worker 线程串行执行，请求立即返回 task ID，
+  前端轮询进度；只接受登记过的固定任务类型，不接受任意命令或路径。
+- 前端构建：标准 Next.js 16（`npm run dev|build|start`；2026-09 从 vinext beta
+  迁移，原因见 `docs/upgrade-progress.md`：vinext 对带查询串的首屏请求永久挂起）。
 
 ## 启动
 
 ```powershell
 cd automation
-python -m apply_bot.dashboard
+python -m apply_bot.dashboard          # dev 前端 + API
+python -m apply_bot.dashboard --prod   # 生产构建前端（先在 dashboard/ 运行 npm run build）
 ```
+
+完整说明（含公开只读模式、迁移、浏览器会话管理、真实门户验收）见 `docs/usage.md`。
 
 命令会启动只绑定 `127.0.0.1` 的数据 API 和网页，并打开
 `http://127.0.0.1:4173/`。按 `Ctrl+C` 同时停止两项服务。
