@@ -1,7 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { Overview } from "@/app/components/dashboard-shared";
-
-export default function DashboardPage() {
-  return <Overview />;
+export default function DashboardRedirect() {
+  // 旧入口迁移到四入口结构：投递看板 → 投递
+  redirect("/applications");
 }

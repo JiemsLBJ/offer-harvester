@@ -1,263 +1,193 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { useQueryParams } from "@/app/lib/use-query";
-import { Input, Select, Spinner } from "@fluentui/react-components";
-import { Search24Regular } from "@fluentui/react-icons";
-import { api } from "@/app/lib/api";
-import { portalLabel } from "@/app/lib/format";
-import { JobActions, JobDetailBody, StateBadge } from "@/app/components/job-detail";
-import type { JobListResponse, PrivateJob, PublicJob } from "@/app/lib/types";
+// 找工作：搜索框 + 常用筛选（手机只露出城市/岗位类型/更多筛选）+ 岗位卡片。
+// 真实模式接现有 /api/jobs；演示模式用本地数据。
 
-const PAGE_SIZE = 30;
-const SORTS = [
-  ["recent", "最新发现"],
-  ["deadline", "截止优先"],
-  ["salary", "薪资优先"],
-] as const;
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Search20Regular } from "@fluentui/react-icons";
+import { useDemo } from "@/app/lib/demo/store";
+import { DEMO_JOBS } from "@/app/lib/demo/data";
+import { JobCard } from "@/app/components/job-card";
+import { Card, EmptyState, Sheet, Skeleton } from "@/app/components/ui";
 
-function JobsPage() {
-  const router = useRouter();
-  const params = useQueryParams();
-  const [data, setData] = useState<JobListResponse | null>(null);
-  const [selected, setSelected] = useState<PublicJob | null>(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [searchInput, setSearchInput] = useState(params.get("q") || "");
-  const requestId = useRef(0);
+const EMPLOYMENT_TYPES = ["全部", "实习", "应届", "社招"];
 
-  const q = params.get("q") || "";
-  const location = params.get("location") || "";
-  const provider = params.get("provider") || "";
-  const workMode = params.get("work_mode") || "";
-  const state = params.get("state") || "";
-  const sort = params.get("sort") || "recent";
-  const page = parseInt(params.get("page") || "1", 10) || 1;
-  const selectedId = params.get("job") || "";
-
-  const setParam = useCallback(
-    (patch: Record<string, string>) => {
-      const next = new URLSearchParams(params.toString());
-      for (const [key, value] of Object.entries(patch)) {
-        if (value) next.set(key, value);
-        else next.delete(key);
-      }
-      if (!("page" in patch)) next.delete("page");
-      if (!("job" in patch)) next.delete("job");
-      router.replace(`/jobs?${next.toString()}`, { scroll: false });
-    },
-    [params, router],
-  );
-
-  // 乱序保护：每次请求携带自增 id，旧响应丢弃。
-  const loadList = useCallback(() => {
-    const id = ++requestId.current;
-    setLoading(true);
-    api
-      .jobs({ q, location, provider, work_mode: workMode, state, sort, page, per_page: PAGE_SIZE })
-      .then((payload) => {
-        if (id !== requestId.current) return;
-        setData(payload);
-        setError("");
-      })
-      .catch((err: unknown) => {
-        if (id !== requestId.current) return;
-        setError(err instanceof Error ? err.message : "无法连接本机数据服务");
-      })
-      .finally(() => {
-        if (id === requestId.current) setLoading(false);
-      });
-  }, [q, location, provider, workMode, state, sort, page]);
-
-  useEffect(() => {
-    loadList();
-  }, [loadList]);
-
-  useEffect(() => {
-    setSearchInput(q);
-  }, [q]);
-
-  // 右侧详情：选中 id 变化时加载（公开详情 + 私人叠加尽力而为）。
-  useEffect(() => {
-    if (!selectedId) {
-      setSelected(null);
-      return;
-    }
-    let active = true;
-    api
-      .job(selectedId)
-      .then(async (job: PublicJob) => {
-        if (!active) return;
-        try {
-          const priv = await api.privateJob(selectedId);
-          setSelected({ ...job, decision: priv.decision } as PublicJob & { decision?: PrivateJob["decision"] });
-        } catch {
-          setSelected(job); // 公开模式或私人接口不可用时仍展示公开详情
-        }
-      })
-      .catch(() => {
-        if (active) setSelected(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [selectedId]);
-
-  const facets = data?.facets || {};
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
-
+export default function JobsPage() {
   return (
-    <main className="page-wrap">
-      <h1 className="page-title">岗位发现</h1>
-      <p className="page-sub">来自实习僧、腾讯、德勤 Hotjob、LinkedIn、FreeHire 与公司官网的真实公开岗位；详情缓存增量更新。</p>
-
-      <div className="filter-bar" role="search">
-        <div className="filter-input" style={{ flex: "2 1 260px", display: "flex", gap: 6 }}>
-          <Input
-            value={searchInput}
-            onChange={(_, d) => setSearchInput(d.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") setParam({ q: searchInput.trim() });
-            }}
-            placeholder="搜索岗位、公司或 JD 关键词（中文可用）"
-            aria-label="搜索岗位"
-            contentBefore={<Search24Regular />}
-            style={{ minWidth: 220 }}
-          />
-        </div>
-        <Select value={location} onChange={(_, d) => setParam({ location: d.value })} aria-label="城市筛选">
-          <option value="">全部城市</option>
-          {(facets.location || []).map((f) => (
-            <option key={f.value} value={f.value}>{f.value} ({f.count})</option>
-          ))}
-        </Select>
-        <Select value={provider} onChange={(_, d) => setParam({ provider: d.value })} aria-label="来源筛选">
-          <option value="">全部来源</option>
-          {(facets.provider || []).map((f) => (
-            <option key={f.value} value={f.value}>{portalLabel(f.value)} ({f.count})</option>
-          ))}
-        </Select>
-        <Select value={workMode} onChange={(_, d) => setParam({ work_mode: d.value })} aria-label="工作模式">
-          <option value="">全部模式</option>
-          {(facets.work_mode || []).map((f) => (
-            <option key={f.value} value={f.value}>{f.value} ({f.count})</option>
-          ))}
-        </Select>
-        <Select value={state} onChange={(_, d) => setParam({ state: d.value })} aria-label="在招状态">
-          <option value="">在招+过期</option>
-          <option value="open">仅在招</option>
-          <option value="expired">仅过期</option>
-          <option value="closed">已关闭</option>
-        </Select>
-        <Select value={sort} onChange={(_, d) => setParam({ sort: d.value })} aria-label="排序">
-          {SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </Select>
-      </div>
-
-      {error && (
-        <div className="error-banner" role="alert">
-          <strong>暂时无法读取岗位：</strong><span>{error}</span>
-          <button onClick={loadList}>重试</button>
-        </div>
-      )}
-
-      <div className="jobs-layout">
-        <section className="jobs-list-col" aria-label="岗位列表">
-          <div className="panel">
-            <div className="panel-heading">
-              <h2>{data ? `${data.total} 个岗位` : "加载中"}</h2>
-              <span className="page-sub" style={{ margin: 0 }}>
-                {data && data.total > PAGE_SIZE ? `第 ${page} / ${totalPages} 页` : ""}
-              </span>
-            </div>
-            {loading && !data && (
-              <div className="skeleton" style={{ padding: 16 }} aria-label="正在读取岗位">
-                {[1, 2, 3, 4, 5].map((i) => <span key={i} />)}
-              </div>
-            )}
-            {loading && data && (
-              <div style={{ display: "flex", justifyContent: "center", padding: 8 }}>
-                <Spinner size="tiny" aria-label="刷新中" />
-              </div>
-            )}
-            {data && data.items.length === 0 && !loading && (
-              <div className="empty-state">
-                <span>没有匹配的岗位。调整关键词或筛选条件，或先从来源页刷新一次抓取。</span>
-              </div>
-            )}
-            {data && (
-              <div className="job-list">
-                {data.items.map((job) => (
-                  <button
-                    key={job.job_id}
-                    className={`job-row ${selectedId === job.job_id ? "selected" : ""}`}
-                    onClick={() => setParam({ job: job.job_id })}
-                    aria-current={selectedId === job.job_id}
-                  >
-                    <span className="job-logo" aria-hidden>{(job.company || "?").slice(0, 1)}</span>
-                    <span className="job-row-main">
-                      <span className="job-row-title">{job.title || "未提供岗位名"}</span>
-                      <span className="job-row-company">{job.company || "未提供公司"}</span>
-                      <span className="job-row-meta">
-                        <span>{job.location || "地点未提供"}</span>
-                        {job.posted_date && <span>发布 {job.posted_date}</span>}
-                        {job.deadline_date && <span>截止 {job.deadline_date}</span>}
-                      </span>
-                    </span>
-                    <span className="job-row-side">
-                      {job.salary_raw && <span className="job-row-salary">{job.salary_raw}</span>}
-                      <StateBadge state={job.state} />
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-            {totalPages > 1 && (
-              <div style={{ display: "flex", gap: 8, justifyContent: "center", padding: 12 }}>
-                <button
-                  className="filter-chip"
-                  disabled={page <= 1}
-                  onClick={() => setParam({ page: String(page - 1) })}
-                >
-                  上一页
-                </button>
-                <span className="source-tag">{page} / {totalPages}</span>
-                <button
-                  className="filter-chip"
-                  disabled={page >= totalPages}
-                  onClick={() => setParam({ page: String(page + 1) })}
-                >
-                  下一页
-                </button>
-              </div>
-            )}
-          </div>
-        </section>
-
-        <section className="jobs-detail-col" aria-label="岗位详情">
-          <div className="panel">
-            {selected ? (
-              <>
-                <JobDetailBody job={selected} />
-                <JobActions
-                  job={selected}
-                  isPrivate={"decision" in selected}
-                  onChanged={loadList}
-                />
-              </>
-            ) : (
-              <div className="empty-state">
-                <span>从左侧选择一个岗位查看详情、收藏或加入准备队列。</span>
-              </div>
-            )}
-          </div>
-        </section>
-      </div>
-    </main>
+    <Suspense fallback={<main className="page"><Skeleton rows={4} /></main>}>
+      <JobsContent />
+    </Suspense>
   );
 }
 
-export default function Page() {
-  return <JobsPage />;
+function JobsContent() {
+  const demo = useDemo();
+  const router = useRouter();
+  const params = useSearchParams();
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [city, setCity] = useState("");
+  const [empType, setEmpType] = useState("全部");
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [moreSalary, setMoreSalary] = useState(false);
+  const [moreDays, setMoreDays] = useState(false);
+  const requestId = useRef(0);
+
+  useEffect(() => {
+    const q = params.get("q") ?? "";
+    setSearch(q);
+    setQuery(q);
+    setCity(params.get("city") ?? "");
+    setEmpType(params.get("type") ?? "全部");
+  }, [params]);
+
+  // URL 同步：q/city/type 反映到地址栏，刷新与返回可用
+  useEffect(() => {
+    const desired = new URLSearchParams();
+    if (query) desired.set("q", query);
+    if (city) desired.set("city", city);
+    if (empType !== "全部") desired.set("type", empType);
+    const target = desired.toString();
+    const current = window.location.search.replace(/^\?/, "");
+    if (target !== current) {
+      router.replace(target ? `/jobs?${target}` : "/jobs", { scroll: false });
+    }
+  }, [query, city, empType, router]);
+
+  // 真实模式：从本机 API 加载（乱序保护）
+  interface RealJob {
+    job_id: string; company: string; title: string; location: string;
+    salary_raw: string | null; first_seen_at: string; state: string;
+  }
+  const [realJobs, setRealJobs] = useState<RealJob[] | null>(null);
+  const [realError, setRealError] = useState("");
+  const [realLoading, setRealLoading] = useState(false);
+
+  useEffect(() => {
+    if (demo.mode !== "real") return;
+    const id = ++requestId.current;
+    setRealLoading(true);
+    const qs = new URLSearchParams();
+    if (query) qs.set("q", query);
+    if (city) qs.set("location", city);
+    fetch(`http://127.0.0.1:8765/api/jobs?per_page=30&${qs.toString()}`)
+      .then((r) => r.json())
+      .then((data) => { if (id === requestId.current) { setRealJobs(data.items ?? []); setRealError(""); } })
+      .catch(() => { if (id === requestId.current) setRealError("暂时无法连接本机数据服务"); })
+      .finally(() => { if (id === requestId.current) setRealLoading(false); });
+  }, [query, city, demo.mode]);
+
+  const demoJobs = useMemo(() => {
+    return DEMO_JOBS.filter((job) => {
+      if (query) {
+        const needle = query.trim().toLowerCase();
+        if (!`${job.title} ${job.company} ${job.workContent}`.toLowerCase().includes(needle)) return false;
+      }
+      if (city && job.location !== city) return false;
+      if (empType !== "全部" && job.employmentType !== empType) return false;
+      if (moreSalary && !job.salary) return false;
+      if (moreDays && !/4|5/.test(job.workMode)) return false;
+      return true;
+    });
+  }, [query, city, empType, moreSalary, moreDays]);
+
+  const cities = demo.mode === "demo"
+    ? Array.from(new Set(DEMO_JOBS.map((j) => j.location)))
+    : Array.from(new Set((realJobs ?? []).map((j) => j.location).filter(Boolean)));
+
+  return (
+    <main className="page">
+      <h1 className="page-h1">找工作</h1>
+      <p className="page-sub">
+        {demo.mode === "demo"
+          ? "帮你找岗位、准备简历和填写申请，每次提交由你确认。"
+          : "正在浏览本机真实岗位库。"}
+      </p>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 10, margin: "16px 0 14px" }}>
+        <form role="search" onSubmit={(e) => { e.preventDefault(); setQuery(search.trim()); }} style={{ display: "flex", gap: 8 }}>
+          <div style={{ position: "relative", flex: 1 }}>
+            <Search20Regular aria-hidden style={{ position: "absolute", left: 14, top: 14, color: "var(--text-3)" }} />
+            <input
+              className="input" style={{ paddingLeft: 44 }}
+              placeholder="搜职位、公司或关键词"
+              aria-label="搜职位、公司或关键词"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") setQuery(search.trim()); }}
+            />
+          </div>
+          {query && <button type="button" className="btn btn-secondary" onClick={() => { setSearch(""); setQuery(""); }}>清除</button>}
+        </form>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <select className="select" style={{ width: "auto", minWidth: 120 }} aria-label="城市" value={city} onChange={(e) => setCity(e.target.value)}>
+            <option value="">全部城市</option>
+            {cities.map((c) => <option key={c}>{c}</option>)}
+          </select>
+          <select className="select" style={{ width: "auto", minWidth: 120 }} aria-label="岗位类型" value={empType} onChange={(e) => setEmpType(e.target.value)}>
+            {EMPLOYMENT_TYPES.map((t) => <option key={t}>{t}</option>)}
+          </select>
+          <button className="btn btn-secondary" onClick={() => setMoreOpen(true)}>更多筛选</button>
+        </div>
+      </div>
+
+      {demo.mode === "real" && realError && (
+        <div className="notice notice-danger" role="alert">
+          <span aria-hidden>⚠</span>
+          <div className="notice-body"><b>暂时无法加载岗位</b>
+            <div className="notice-detail">{realError}。你的收藏和申请不受影响。</div></div>
+        </div>
+      )}
+
+      {demo.mode === "real" && realLoading && <Skeleton rows={4} />}
+
+      {demo.mode === "real" && !realLoading && realJobs !== null && (
+        realJobs.length === 0 ? (
+          <div className="card"><EmptyState icon="🔎" title="没有匹配的岗位"
+            actions={<button className="btn btn-secondary" onClick={() => { setQuery(""); setCity(""); }}>清除筛选</button>}>
+            换个关键词，或先清除筛选条件。</EmptyState></div>
+        ) : (
+          <div style={{ display: "grid", gap: 12 }}>
+            {realJobs.map((job) => (
+              <Card key={job.job_id} onClick={() => router.push(`/jobs/${job.job_id}?mode=real`)}
+                ariaLabel={`查看 ${job.company} ${job.title}`}>
+                <div style={{ display: "flex", gap: 14 }}>
+                  <span className="logo-badge" aria-hidden>{job.company.slice(0, 1)}</span>
+                  <div className="row-main">
+                    <div className="row-title">{job.title}</div>
+                    <div className="row-sub">{job.company} · {job.location || "地点未提供"}</div>
+                    <div className="tiny" style={{ marginTop: 6 }}>本机岗位库 · {job.first_seen_at?.slice(0, 10) || ""}</div>
+                  </div>
+                  <div className="row-side"><span className="salary">{job.salary_raw ?? "薪资未公布"}</span></div>
+                </div>
+              </Card>
+            ))}
+          </div>
+        )
+      )}
+
+      {demo.mode === "demo" && (
+        demoJobs.length === 0 ? (
+          <div className="card"><EmptyState icon="🔎" title="没有匹配的岗位"
+            actions={<button className="btn btn-secondary" onClick={() => { setQuery(""); setCity(""); setEmpType("全部"); setMoreSalary(false); setMoreDays(false); }}>清除筛选</button>}>
+            换个关键词，或先清除筛选条件。</EmptyState></div>
+        ) : (
+          <div style={{ display: "grid", gap: 12 }}>
+            {demoJobs.map((job) => <JobCard key={job.id} job={job} />)}
+            <p className="tiny" style={{ textAlign: "center" }}>以上为演示数据：公司、岗位与匹配理由均为虚构示例。</p>
+          </div>
+        )
+      )}
+
+      <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title="更多筛选"
+        footer={<button className="btn btn-primary btn-block" onClick={() => setMoreOpen(false)}>应用筛选</button>}>
+        <label className="check-row"><input type="checkbox" checked={moreSalary} onChange={(e) => setMoreSalary(e.target.checked)} />
+          <span>只看公布了薪资的岗位</span></label>
+        <label className="check-row"><input type="checkbox" checked={moreDays} onChange={(e) => setMoreDays(e.target.checked)} />
+          <span>每周到岗 4 天以上</span></label>
+        <p className="tiny">来源与办公方式筛选、更多排序将在后续版本提供。</p>
+      </Sheet>
+    </main>
+  );
 }

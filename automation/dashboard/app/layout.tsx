@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { ThemeProvider } from "./lib/theme";
-import { SiteNav } from "./components/shell";
+import { DemoProvider } from "./lib/demo/store";
+import { AppShell } from "./components/app-shell";
 
 export const metadata: Metadata = {
-  title: "Offer Harvester · 岗位发现与投递看板",
-  description: "本机岗位发现与私人投递管理；公开岗位只读，私人数据仅本机。",
+  title: "Offer Harvester · 找到适合你的工作",
+  description: "帮你找岗位、准备简历和填写申请，每次提交由你确认。",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -13,8 +14,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="zh-CN" data-theme="light" suppressHydrationWarning>
       <body>
         <ThemeProvider>
-          <SiteNav />
-          {children}
+          <DemoProvider>
+            <AppShell>{children}</AppShell>
+          </DemoProvider>
         </ThemeProvider>
       </body>
     </html>
