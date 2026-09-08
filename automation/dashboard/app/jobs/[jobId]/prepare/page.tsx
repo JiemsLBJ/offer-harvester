@@ -5,7 +5,7 @@
 // 场景分支：缺资料（就地补充）／需登录（用户完成）／网站不可用（保留内容）。
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useDemo, type DemoApplication } from "@/app/lib/demo/store";
 import { DEMO_JOB_BY_ID, resumePreviewHtml } from "@/app/lib/demo/data";
@@ -19,13 +19,6 @@ export default function PreparePage() {
   const jobId = params?.jobId ?? "";
   const job = DEMO_JOB_BY_ID.get(jobId);
   const [missingInput, setMissingInput] = useState("");
-  const [, setTick] = useState(0);
-
-  // 模拟任务推进时刷新界面
-  useEffect(() => {
-    const t = window.setInterval(() => setTick((n) => n + 1), 600);
-    return () => window.clearInterval(t);
-  }, []);
 
   if (!job) {
     return (
@@ -47,37 +40,50 @@ function StartScreen({ jobId }: { jobId: string }) {
   const router = useRouter();
   const job = DEMO_JOB_BY_ID.get(jobId)!;
   const [scope, setScope] = useState(false);
+  const manual = !job.fillSupported;
 
   return (
     <main className="page" style={{ maxWidth: 680 }}>
       <button className="text-btn" style={{ marginLeft: -8 }} onClick={() => router.push(`/jobs/${jobId}`)}>‹ 返回岗位</button>
-      <h1 className="page-h1" style={{ marginTop: 10 }}>准备这份申请</h1>
+      <h1 className="page-h1" style={{ marginTop: 10 }}>{manual ? "准备简历" : "准备这份申请"}</h1>
       <p className="page-sub">{job.company} · {job.title}</p>
 
       <div className="card" style={{ marginTop: 18 }}>
         <b>将要做的事</b>
-        <ol style={{ margin: "10px 0 0", paddingLeft: 20, display: "grid", gap: 6, fontSize: 14.5 }}>
-          <li>核对这份岗位的要求与你确认过的资料（缺什么会就地问你）。</li>
-          <li>基于你的资料生成一份<b>岗位版简历</b>，先给你预览。</li>
-          <li>把简历上传到{job.company}的招聘网站并填写申请表（登录、验证由你完成）。</li>
-          <li>提交前停下来，等你检查并逐岗位确认。</li>
-        </ol>
+        {manual ? (
+          <ol style={{ margin: "10px 0 0", paddingLeft: 20, display: "grid", gap: 6, fontSize: 14.5 }}>
+            <li>核对这份岗位的要求与你确认过的资料（缺什么会就地问你）。</li>
+            <li>基于你的资料生成一份<b>岗位版简历</b>，先给你预览。</li>
+            <li>申请需要你到{job.company}官网自行完成；我们不上传、不代替你填写。</li>
+          </ol>
+        ) : (
+          <ol style={{ margin: "10px 0 0", paddingLeft: 20, display: "grid", gap: 6, fontSize: 14.5 }}>
+            <li>核对这份岗位的要求与你确认过的资料（缺什么会就地问你）。</li>
+            <li>基于你的资料生成一份<b>岗位版简历</b>，先给你预览。</li>
+            <li>把简历上传到{job.company}的招聘网站并填写申请表（登录、验证由你完成）。</li>
+            <li>提交前停下来，等你检查并逐岗位确认。</li>
+          </ol>
+        )}
         <p className="muted" style={{ marginTop: 12 }}>
-          {job.scenario === "manual_only"
-            ? "这家公司不支持辅助填写：我们会帮你准备简历，申请需要你在官网自行完成。"
+          {manual
+            ? "不会生成“已填写”或“已提交”状态；简历准备好后引导你去官网。"
             : "提交前会停下来等你检查；没有你的确认不会提交。"}
         </p>
       </div>
 
       <label className="check-row" style={{ marginTop: 12 }}>
         <input type="checkbox" checked={scope} onChange={(e) => setScope(e.target.checked)} id="scope-ack" />
-        <span className="muted">我了解：将为这 1 个岗位准备简历并上传到招聘网站填写申请，提交前会停下来等我检查。</span>
+        <span className="muted">
+          {manual
+            ? "我了解：只为这 1 个岗位生成简历，不会上传或填写，也不会提交。"
+            : "我了解：将为这 1 个岗位准备简历并上传到招聘网站填写申请，提交前会停下来等我检查。"}
+        </span>
       </label>
 
       <CtaBar>
         <button className="btn btn-ghost" onClick={() => router.push(`/jobs/${jobId}`)}>先不准备</button>
         <button className="btn btn-primary btn-lg" disabled={!scope} onClick={() => { demo.startPreparation(jobId); }}>
-          开始准备并填写
+          {manual ? "开始生成简历" : "开始准备并填写"}
         </button>
       </CtaBar>
     </main>
@@ -92,6 +98,7 @@ function PrepareFlow({ app, missingInput, setMissingInput }: {
   const demo = useDemo();
   const router = useRouter();
   const job = DEMO_JOB_BY_ID.get(app.jobId)!;
+  const manual = !job.fillSupported;
 
   const stepIndex = ((): number => {
     switch (app.status) {
@@ -105,12 +112,12 @@ function PrepareFlow({ app, missingInput, setMissingInput }: {
   return (
     <main className="page" style={{ maxWidth: 720 }}>
       <button className="text-btn" style={{ marginLeft: -8 }} onClick={() => router.push(`/jobs/${job.id}`)}>‹ 返回岗位</button>
-      <h1 className="page-h1" style={{ marginTop: 8, fontSize: 24 }}>准备申请 · {job.company} {job.title}</h1>
+      <h1 className="page-h1" style={{ marginTop: 8, fontSize: 24 }}>{manual ? "准备简历 · " : "准备申请 · "}{job.company} {job.title}</h1>
       <p style={{ margin: 0 }}>
         <DemoBadge note="演示流程：不触达真实招聘网站" />
       </p>
 
-      <ol style={{ display: "flex", gap: 8, listStyle: "none", padding: 0, margin: "16px 0 0", flexWrap: "wrap" }} aria-label="准备进度">
+      <ol style={{ display: manual ? "none" : "flex", gap: 8, listStyle: "none", padding: 0, margin: "16px 0 0", flexWrap: "wrap" }} aria-label="准备进度">
         {STEPS.map((label, i) => (
           <li key={label} style={{ display: "flex", gap: 6, alignItems: "center" }}>
             <StatusPill tone={i < stepIndex ? "open" : i === stepIndex ? "accent" : "neutral"}>
@@ -136,12 +143,12 @@ function PrepareFlow({ app, missingInput, setMissingInput }: {
             <label htmlFor="days">每周可到岗天数</label>
             <select id="days" className="select" value={missingInput} onChange={(e) => setMissingInput(e.target.value)}>
               <option value="">请选择…</option>
-              <option>3 天</option><option>4 天</option><option>5 天</option>
+              <option value="3">3 天</option><option value="4">4 天</option><option value="5">5 天</option>
             </select>
             {!missingInput && <span className="hint">这份申请需要这一项；其他岗位不会自动使用它。</span>}
           </div>
           <button className="btn btn-primary" disabled={!missingInput}
-            onClick={() => demo.fillMissingFact(app.jobId, "每周可到岗天数", missingInput)}>
+            onClick={() => demo.fillFact(app.jobId, "weeklyDays", missingInput)}>
             补充并继续
           </button>
         </div>
@@ -194,7 +201,10 @@ function PrepareFlow({ app, missingInput, setMissingInput }: {
           <Notice tone="warn" title="准备过程已中断">
             已完成的内容都保留了。
           </Notice>
-          <button className="btn btn-primary" onClick={() => demo.continuePreparation(app.jobId)}>检查后继续</button>
+          {app.material && app.material.baseVersion !== demo.state.baseResumeVersion ? <>
+            <p className="muted">资料已更新。需要用最新资料重新生成简历并填写，旧审核不能继续使用。</p>
+            <button className="btn btn-primary" onClick={() => demo.regenerate(app.jobId)}>重新生成并准备</button>
+          </> : <button className="btn btn-primary" onClick={() => demo.continuePreparation(app.jobId)}>检查后继续</button>}
         </div>
       )}
 
@@ -245,6 +255,15 @@ function PrepareFlow({ app, missingInput, setMissingInput }: {
             点击提交后没有收到明确回执。为避免重复投递，自动重试已暂停。
           </Notice>
           <Link className="btn btn-primary" href={`/applications/${app.id}`}>去核实</Link>
+        </div>
+      )}
+
+      {app.status === "manual_only" && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <Notice tone="info" title="简历已就绪，请在官网完成申请"
+            actions={<Link className="btn btn-primary" href={`/applications/${app.id}`}>查看简历与记录</Link>}>
+            {job.company}不支持辅助填写。对照上面的简历，到公司官网自行完成申请；完成后可以在申请记录里把结果标记为「由你确认」。
+          </Notice>
         </div>
       )}
 

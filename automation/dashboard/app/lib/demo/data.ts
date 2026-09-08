@@ -28,6 +28,7 @@ export interface DemoJob {
   match: { level: MatchLevel; reasons: MatchReason[]; note?: string };
   workContent: string;
   requirements: string;
+  minWeeklyDays?: number;   // 岗位明确要求的每周到岗天数（可靠条件）
   fillSupported: boolean;   // 是否支持辅助填写（ false → 准备简历／去官网完成）
   scenario: "normal" | "login" | "missing" | "site_down" | "unknown_result" | "manual_only";
   siteDown?: boolean;       // 列表/详情显示“暂时无法更新，以下为上次获取的信息”
@@ -58,6 +59,7 @@ export const DEMO_JOBS: DemoJob[] = [
     },
     workContent: "1. 支持增长团队日常数据提取与报表搭建；\n2. 参与用户行为分析，输出周报与专题分析；\n3. 协助搭建和优化自动化看板；\n4. 与产品、运营同事协作完成专题复盘。",
     requirements: "1. 本科在读，数据、统计、计算机相关专业优先；\n2. 熟练使用 SQL，会 Python 数据分析更佳；\n3. 每周可实习 4 天以上，持续 3 个月；\n4. 细心，对数据敏感，沟通清楚。",
+    minWeeklyDays: 4,
     fillSupported: true,
     scenario: "normal",
   },
@@ -84,6 +86,7 @@ export const DEMO_JOBS: DemoJob[] = [
     },
     workContent: "1. 协助顾问团队完成行业与竞品研究；\n2. 整理访谈与调研数据，输出结构化纪要；\n3. 参与客户报告的图表制作与校对。",
     requirements: "1. 本科及以上在读；\n2. 对商业分析有兴趣，Office 熟练；\n3. 每周到岗 4 天以上；\n4. 有咨询、研究类实习经历者优先。",
+    minWeeklyDays: 4,
     fillSupported: true,
     scenario: "missing",
   },
@@ -111,6 +114,7 @@ export const DEMO_JOBS: DemoJob[] = [
     },
     workContent: "1. 跟进 AI 助手产品的日常体验与问题反馈；\n2. 输出竞品功能拆解与月度对比；\n3. 协助整理用户访谈结论。",
     requirements: "1. 本科在读，不限专业；\n2. 长期深度使用 AI 产品，有独立判断；\n3. 每周 5 天，实习 6 个月以上；\n4. 文字表达清晰。",
+    minWeeklyDays: 5,
     fillSupported: true,
     scenario: "login",
   },
@@ -191,6 +195,7 @@ export const DEMO_JOBS: DemoJob[] = [
     },
     workContent: "1. 协助风控模型的数据准备与监控报表；\n2. 整理信贷策略的回归测试结果。",
     requirements: "1. 金融、统计、计算机相关专业在读；\n2. 了解 SQL 与基础建模概念；\n3. 每周 5 天。",
+    minWeeklyDays: 5,
     fillSupported: false,
     scenario: "manual_only",
   },
@@ -207,7 +212,6 @@ export interface DemoProfile {
   education: { school: string; major: string; degree: string; years: string }[];
   projects: { name: string; role: string; points: string }[];
   skills: string[];
-  missing: string[];   // 建议补充项（有明确用途说明）
 }
 
 export const DEMO_PROFILE: DemoProfile = {
@@ -226,7 +230,6 @@ export const DEMO_PROFILE: DemoProfile = {
     },
   ],
   skills: ["Python（pandas）", "SQL", "Excel", "数据可视化", "报告撰写", "用户调研"],
-  missing: ["每周可到岗天数", "最早到岗时间"],
 };
 
 export const DEMO_RESUME_BASE = {
@@ -235,16 +238,17 @@ export const DEMO_RESUME_BASE = {
 };
 
 /** 简历预览（演示排版，真实产品使用既有模板与事实规范生成） */
-export function resumePreviewHtml(profile: DemoProfile, jobTitle?: string): string {
+export function resumePreviewHtml(profile: DemoProfile & { weeklyDays?: number; earliestStart?: string }, jobTitle?: string): string {
+  const escape = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]!));
   const title = jobTitle ? `${jobTitle} · 定向简历` : "基础简历";
+  const education = ["<h5>教育经历</h5>", ...profile.education.map((e) => `<div><b>${escape(e.school)}</b> · ${escape(e.major)} · ${escape(e.degree)}<div class="tiny">${escape(e.years)}</div></div>`)];
+  const projects = ["<h5>项目经历</h5>", ...profile.projects.map((p) => `<div><b>${escape(p.name)}</b>（${escape(p.role)}）<ul><li>${escape(p.points)}</li></ul></div>`)];
   return [
-    `<div class="r-head"><h4>${profile.name}</h4>`,
-    `<div class="tiny">${profile.phone} · ${profile.email} · 求职意向：${profile.city} · ${title}</div></div>`,
-    `<h5>教育经历</h5>`,
-    ...profile.education.map((e) => `<div><b>${e.school}</b> · ${e.major} · ${e.degree}<div class="tiny">${e.years}</div></div>`),
-    `<h5>项目经历</h5>`,
-    ...profile.projects.map((p) => `<div><b>${p.name}</b>（${p.role}）<ul><li>${p.points}</li></ul></div>`),
+    `<div class="r-head"><h4>${escape(profile.name)}</h4>`,
+    `<div class="tiny">${escape(profile.phone)} · ${escape(profile.email)} · 求职意向：${escape(profile.city)} · ${escape(title)}</div></div>`,
+    ...(jobTitle ? [...projects, ...education] : [...education, ...projects]),
     `<h5>技能</h5>`,
-    `<div>${profile.skills.join(" · ")}</div>`,
+    `<div>${profile.skills.map(escape).join(" · ")}</div>`,
+    ...(profile.weeklyDays || profile.earliestStart ? ["<h5>到岗安排</h5>", `<div>${profile.weeklyDays ? `每周 ${profile.weeklyDays} 天` : "到岗天数待确认"}${profile.earliestStart ? ` · 最早 ${escape(profile.earliestStart)}` : ""}</div>`] : []),
   ].join("");
 }

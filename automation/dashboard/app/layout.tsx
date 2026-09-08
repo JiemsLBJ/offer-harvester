@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./legacy-dashboard.css";
 import { ThemeProvider } from "./lib/theme";
 import { DemoProvider } from "./lib/demo/store";
 import { AppShell } from "./components/app-shell";

@@ -9,7 +9,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next"
+    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
+    "test:demo": "bun test tests/demo-engine.test.ts",
+    "test:browser": "python tests/browser_regression.py"
   },
   "dependencies": {
     "@fluentui/react-components": "^9.74.7",

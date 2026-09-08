@@ -41,7 +41,8 @@ export function displayFor(status: DemoAppStatus, options?: {
   const missing = options?.missingFacts ?? [];
   switch (status) {
     case "conditions":
-      return { label: "正在确认岗位条件", tone: "accent", nextAction: { label: "查看条件", kind: "continue" }, blocking: [], canPrepare: true, canFill: false, canSubmit: false, evidence: "正在核对岗位要求与你确认过的资料" };
+      // 活动阶段；刷新后的恢复由引擎转为 interrupted。
+      return { label: "正在确认岗位条件", tone: "accent", nextAction: { label: "查看条件", kind: "continue" }, blocking: [], canPrepare: true, canFill: false, canSubmit: false, evidence: "核对岗位要求与你确认过的资料" };
     case "missing_facts":
       return { label: "还需补充资料", tone: "warn", nextAction: { label: "补充资料", kind: "facts" }, blocking: missing.map((f) => `还需补充：${f}`), canPrepare: true, canFill: false, canSubmit: false, evidence: "这份申请需要这些信息才能继续" };
     case "materials":
@@ -53,7 +54,7 @@ export function displayFor(status: DemoAppStatus, options?: {
     case "reviewing":
       return { label: "等你检查后提交", tone: "accent", nextAction: { label: "检查这份申请", kind: "review" }, blocking: [], canPrepare: true, canFill: true, canSubmit: true, evidence: "简历与申请表已准备好，尚未提交" };
     case "submitting":
-      return { label: "正在提交", tone: "accent", blocking: [], canPrepare: true, canFill: true, canSubmit: true, evidence: "已按你的确认执行提交" };
+      return { label: "正在提交", tone: "accent", blocking: [], canPrepare: false, canFill: false, canSubmit: false, evidence: "已按你的确认执行提交" };
     case "submitted":
       return { label: "已投递", tone: "open", nextAction: { label: "查看回执", kind: "review" }, blocking: [], canPrepare: false, canFill: false, canSubmit: false, evidence: options?.receipt ? `招聘网站回执：${options.receipt}` : "已收到招聘网站回执" };
     case "submission_unknown":
@@ -63,9 +64,9 @@ export function displayFor(status: DemoAppStatus, options?: {
     case "site_unavailable":
       return { label: "招聘网站暂时无法访问", tone: "danger", nextAction: { label: "稍后继续", kind: "continue" }, blocking: ["招聘网站暂时没有响应，简历与已填内容已保留"], canPrepare: true, canFill: false, canSubmit: false, evidence: "填写步骤被网站连接问题打断" };
     case "manual_only":
-      return { label: "需要在招聘网站完成", tone: "neutral", nextAction: { label: "查看简历", kind: "manual" }, blocking: ["这家公司不支持辅助填写"], canPrepare: true, canFill: false, canSubmit: false, evidence: "可以准备简历，申请需到官网自行完成" };
+      return { label: "简历已就绪，去官网完成申请", tone: "neutral", nextAction: { label: "查看简历", kind: "manual" }, blocking: ["这家公司不支持辅助填写"], canPrepare: true, canFill: false, canSubmit: false, evidence: "简历已生成；申请需要你在公司官网自行完成" };
     case "interrupted":
-      return { label: "准备过程已中断", tone: "warn", nextAction: { label: "检查后继续", kind: "continue" }, blocking: ["过程被中断，已完成内容已保留"], canPrepare: true, canFill: false, canSubmit: false, evidence: "任务中断后等待你确认继续" };
+      return { label: "准备过程已中断", tone: "warn", nextAction: { label: "检查后继续", kind: "continue" }, blocking: ["过程被中断，已完成内容已保留"], canPrepare: true, canFill: false, canSubmit: false, evidence: "任务中断后等待你确认继续；恢复时按缺少的步骤继续，不会跳到提交" };
     default:
       return { label: "准备中", tone: "neutral", blocking: [], canPrepare: true, canFill: false, canSubmit: false, evidence: "" };
   }

@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useDemo } from "@/app/lib/demo/store";
-import { DEMO_RESUME_BASE, resumePreviewHtml } from "@/app/lib/demo/data";
+import { DEMO_JOB_BY_ID, resumePreviewHtml } from "@/app/lib/demo/data";
 import { DemoBadge, StatusPill } from "@/app/components/ui";
 
 export default function ResumesPage() {
@@ -27,11 +27,9 @@ export default function ResumesPage() {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
           <div>
             <b style={{ fontSize: 15.5 }}>基础简历</b>
-            <div className="tiny" style={{ marginTop: 2 }}>{DEMO_RESUME_BASE.filename} · 基础资料 v{demo.state.baseResumeVersion} · 更新于 {DEMO_RESUME_BASE.updatedAt}</div>
+            <div className="tiny" style={{ marginTop: 2 }}>基础资料 v{demo.state.baseResumeVersion} · 演示预览</div>
           </div>
-          <button className="btn btn-secondary" onClick={() => alert("演示说明：真实产品在此上传新的 PDF/Word 并进入识别核对。")}>
-            更新基础简历
-          </button>
+          <Link className="btn btn-secondary" href="/me/preferences">修改基础资料</Link>
         </div>
       </div>
 
@@ -48,7 +46,7 @@ export default function ResumesPage() {
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "baseline" }}>
                 <b style={{ fontSize: 15.5 }}>{material.filename}</b>
                 <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  {stale && <StatusPill tone="warn">资料已更新，建议重新生成</StatusPill>}
+                  {stale && <StatusPill tone="warn">{app.submission ? "保留提交时的版本" : "资料已更新，需重新生成"}</StatusPill>}
                   <span className="tiny">v{material.version} · 依据基础 v{material.baseVersion}</span>
                 </span>
               </div>
@@ -59,7 +57,7 @@ export default function ResumesPage() {
               </div>
               <div className="split split-2">
                 <div className={view === "resume" ? "" : "mobile-hide"} style={view === "notes" ? { display: "none" } : undefined}>
-                  <div className="resume-preview" dangerouslySetInnerHTML={{ __html: resumePreviewHtml(demo.state.profile) }} aria-label="简历预览（演示排版）" />
+                  <div className="resume-preview" style={{ maxHeight: "none" }} dangerouslySetInnerHTML={{ __html: resumePreviewHtml(material.snapshot, DEMO_JOB_BY_ID.get(app.jobId)?.title) }} aria-label="简历预览（生成时的资料快照）" />
                 </div>
                 <div className={view === "notes" ? "" : "mobile-hide"} style={view === "resume" ? { display: "none" } : undefined}>
                   <b style={{ fontSize: 14 }}>与基础简历的差异</b>
@@ -87,8 +85,8 @@ export default function ResumesPage() {
       <div className="card" style={{ marginTop: 14 }}>
         <b style={{ fontSize: 14.5 }}>修改资料后会怎样？</b>
         <p className="muted" style={{ margin: "6px 0 0" }}>
-          更新事实会提升基础资料版本；依赖旧版本的岗位简历会标记「建议重新生成」，
-          对应申请会提示重新生成后再提交——不会悄悄使用旧文件。
+          更新事实会提升基础资料版本；未提交的申请需重新生成并检查。
+          已有提交记录的申请保留当时的材料，不会再次提交。
         </p>
       </div>
       <style>{`

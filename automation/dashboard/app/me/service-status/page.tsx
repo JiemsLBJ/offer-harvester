@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useDemo } from "@/app/lib/demo/store";
 import { Skeleton } from "@/app/components/ui";
+import { api } from "@/app/lib/api";
 
 interface JobSource {
   portal: string; name: string; category: string; enabled: boolean; mode: string;
@@ -30,8 +31,7 @@ export default function ServiceStatusPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    fetch("http://127.0.0.1:8765/api/dashboard")
-      .then((r) => r.json())
+    api.dashboard()
       .then((data) => setSources(data.sources ?? []))
       .catch(() => setError("暂时无法连接本机数据服务"));
   }, []);

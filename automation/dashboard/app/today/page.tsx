@@ -16,12 +16,11 @@ export default function TodayPage() {
   const router = useRouter();
   const demo = useDemo();
 
+  // 等 localStorage 加载完成再判断引导，避免刷新被误送回引导（R07）
+  const shouldOnboard = demo.mode === "demo" && demo.ready && !demo.state.onboarded;
   useEffect(() => {
-    // 未完成引导时直接进入引导（可随时跳过）
-    if (demo.mode === "demo" && demo.state.onboarded === false) {
-      router.replace("/onboarding");
-    }
-  }, [demo.mode, demo.state.onboarded, router]);
+    if (shouldOnboard) router.replace("/onboarding");
+  }, [shouldOnboard, router]);
 
   if (demo.mode !== "demo") {
     return (
@@ -33,6 +32,10 @@ export default function TodayPage() {
         </Section>
       </main>
     );
+  }
+
+  if (!demo.ready) {
+    return <main className="page"><p className="muted">加载中…</p></main>;
   }
 
   const apps = demo.listApplications();

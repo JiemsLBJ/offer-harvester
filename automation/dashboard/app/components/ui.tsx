@@ -92,23 +92,55 @@ export function ActivityLine({ label }: { label: string }) {
 export function Sheet({ open, onClose, title, children, footer }: {
   open: boolean; onClose: () => void; title: string; children: React.ReactNode; footer?: React.ReactNode;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  // 只在开关变化时处理焦点：回调更新不重新抢焦点（R08）
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!open) return;
-    trigger.current = document.activeElement as HTMLElement;
-    ref.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      trigger.current?.focus();
+    triggerRef.current = document.activeElement as HTMLElement;
+    const sheet = sheetRef.current;
+    const focusables = () => {
+      if (!sheet) return [] as HTMLElement[];
+      return Array.from(sheet.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
+      )).filter((el) => el.offsetParent !== null || el === document.activeElement);
     };
-  }, [open, onClose]);
+    const first = focusables()[0];
+    first?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.stopPropagation(); onCloseRef.current(); return; }
+      if (e.key !== "Tab") return;
+      const list = focusables();
+      if (!list.length) return;
+      const firstEl = list[0];
+      const lastEl = list[list.length - 1];
+      if (e.shiftKey && (document.activeElement === firstEl || !sheet?.contains(document.activeElement))) {
+        e.preventDefault();
+        lastEl.focus();
+      } else if (!e.shiftKey && (document.activeElement === lastEl || !sheet?.contains(document.activeElement))) {
+        e.preventDefault();
+        firstEl.focus();
+      }
+    };
+    document.body.classList.add("sheet-open");
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.body.classList.remove("sheet-open");
+      document.removeEventListener("keydown", onKey, true);
+      triggerRef.current?.focus();
+    };
+  }, [open]);
+
   if (!open) return null;
   return (
     <div className="overlay" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={sheetRef} tabIndex={-1}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
           <h3 className="h3" style={{ fontSize: 18 }}>{title}</h3>
           <button className="icon-btn" onClick={onClose} aria-label="关闭">×</button>

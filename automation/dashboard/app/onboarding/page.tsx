@@ -28,8 +28,9 @@ export default function OnboardingPage() {
 
   const lowConfidence = useMemo(() => (["每周可到岗天数", "最早到岗时间"]), []);
 
-  const finish = () => {
-    demo.completeOnboarding({ stage, field, city }, profile);
+  const finish = async () => {
+    if (await demo.updateProfile(profile)) return;
+    if (await demo.completeOnboarding({ stage, field, city })) return;
     router.push("/today");
   };
 
@@ -117,7 +118,7 @@ export default function OnboardingPage() {
           ) : (
             <div>
               <p className="muted" style={{ marginTop: 0 }}>好的，先浏览岗位。准备投递时再回来补资料即可。</p>
-              <button className="btn btn-primary" onClick={() => { demo.completeOnboarding({ stage, field, city }); router.push("/jobs"); }}>
+              <button className="btn btn-primary" onClick={async () => { if (!(await demo.completeOnboarding({ stage, field, city }))) router.push("/jobs"); }}>
                 去看看岗位
               </button>
             </div>

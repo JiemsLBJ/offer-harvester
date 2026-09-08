@@ -27,7 +27,7 @@ export default function MePage() {
     {
       title: "通用",
       rows: [
-        { href: "/jobs", label: "收藏岗位", summary: `${demo.state.favorites.length} 个收藏（收藏不代表准备或投递）` },
+        { href: "/jobs?fav=1", label: "收藏岗位", summary: `${demo.state.favorites.length} 个收藏（收藏不代表准备或投递）` },
         { href: "/me/devices", label: "连接设备", summary: "把手机连接到这台电脑（即将推出）" },
         { href: "/me/preferences#notify", label: "通知", summary: "截止提醒与需要你处理的事项" },
         { href: "/me/service-status", label: "服务状态", summary: "岗位来源的更新情况" },
@@ -42,12 +42,13 @@ export default function MePage() {
         {demo.mode === "demo" ? <>演示模式。<DemoBadge note="演示数据仅保存在本浏览器" /></> : "本机模式。"}
       </p>
 
-      {groups.map((group) => (
+      {demo.mode === "real" && <div className="card" style={{ marginTop: 16 }}><b>本机真实记录</b><p className="muted">真实资料与简历编辑尚未接入此界面。申请记录可在本机看板管理。</p><Link className="btn btn-primary" href="/dashboard">打开本机看板</Link></div>}
+      {groups.filter((group) => demo.mode === "demo" || group.title !== "求职材料").map((group) => (
         <section className="section" key={group.title} aria-label={group.title}>
           <h2 className="section-h2" style={{ fontSize: 15, color: "var(--text-2)", marginBottom: 8 }}>{group.title}</h2>
           <div className="card" style={{ padding: 0 }}>
             <div className="row-list">
-              {group.rows.map((row) => (
+              {group.rows.filter((row) => demo.mode === "demo" || (row.label !== "收藏岗位" && row.label !== "通知")).map((row) => (
                 <Link className="row" key={row.label} href={row.href ?? "#"}
                   onClick={(e) => { if (!row.href) { e.preventDefault(); row.onClick?.(); } }}>
                   <span className="row-main">
@@ -71,7 +72,7 @@ export default function MePage() {
                 <span className="row-sub">导出确认资料、简历版本与申请记录（本机文件）</span></span>
               <span aria-hidden>›</span>
             </button>
-            <button className="row" onClick={() => { if (window.confirm("重置演示数据？这将清除本浏览器中的演示申请、收藏与引导记录（不影响真实数据）。")) { demo.resetDemo(); router.push("/onboarding"); } }}>
+            <button className="row" onClick={async () => { if (window.confirm("重置演示数据？这将清除本浏览器中的演示申请、收藏与引导记录（不影响真实数据）。")) { if (!(await demo.resetDemo())) { demo.setMode("demo"); router.push("/onboarding"); } } }}>
               <span className="row-main"><span className="row-title" style={{ fontSize: 15 }}>重置演示数据</span>
                 <span className="row-sub">清除本浏览器中的演示申请、收藏与引导记录</span></span>
               <span aria-hidden>›</span>
