@@ -19,6 +19,12 @@ interface RealApp {
 }
 
 export default function ApplicationsPage() {
+  const { mode } = useDemo();
+  return mode === "real" ? <RealApplications /> : <DemoApplicationsPage />;
+}
+
+import { RealApplications } from "@/app/components/consumer-home";
+function DemoApplicationsPage() {
   const demo = useDemo();
   const [tab, setTab] = useState<(typeof TABS)[number]>("全部");
 

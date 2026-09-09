@@ -72,6 +72,7 @@ cv/main_*.*
 !cv/main_example.tex
 cv/*.txt
 cv/word/
+cv/generated/
 cover_letters/cover_*.*
 cover_letters/Cover_*.*
 !cover_letters/cover_example.tex

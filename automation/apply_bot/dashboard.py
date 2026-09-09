@@ -34,10 +34,12 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, quote
 
 from . import (application_store, browser_session, config, form_learning,
                job_catalog, source_monitor, tasks as job_tasks, tracker)
+from . import consumer, consumer_store
+from .consumer_store import ConsumerError
 
 
 PUBLIC_MODE = os.environ.get("OH_PUBLIC_MODE", "").strip().lower() in {"1", "true", "yes", "on"}
@@ -143,7 +145,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     def _origin(self) -> str | None:
         origin = self.headers.get("Origin", "")
-        if origin.startswith("http://127.0.0.1:") or origin.startswith("http://localhost:"):
+        if self._same_origin() and origin:
             return origin
         return None
 
@@ -163,13 +165,32 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     def _read_json(self) -> dict[str, Any]:
         length = int(self.headers.get("Content-Length", "0"))
-        if length > 1_000_000:
+        limit = 12_000_000 if urlparse(self.path).path == "/api/consumer/imports" else 1_000_000
+        if length < 0 or length > limit:
             raise ApiError(413, "请求体过大")
         raw = self.rfile.read(length) if length else b"{}"
         payload = json.loads(raw.decode("utf-8"))
         if not isinstance(payload, dict):
             raise ApiError(400, "请求体必须是 JSON 对象")
         return payload
+
+    def _file(self, path: str) -> None:
+        target, mime, name = consumer.file_resource(path)
+        if not target.is_file():
+            raise ConsumerError("文件不存在", 404)
+        raw = target.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Disposition", "inline; filename*=UTF-8''" + quote(name))
+        origin = self._origin()
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+        self.end_headers()
+        self.wfile.write(raw)
 
     def do_OPTIONS(self) -> None:  # noqa: N802
         self.send_response(204)
@@ -188,7 +209,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             parsed = urlparse(self.path)
             path, query = parsed.path, parse_qs(parsed.query)
             if path == "/api/health":
-                self._send(200, {"ok": True, "local_only": True, "public_mode": PUBLIC_MODE})
+                self._send(200, {"ok": True, "local_only": True, "public_mode": PUBLIC_MODE, "consumer_version": 2})
                 return
             if path == "/api/jobs" or path == "/api/jobs/facets":
                 if path == "/api/jobs/facets":
@@ -219,6 +240,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 # 公开模式：私人接口一律不存在（隐藏导航不是隔离措施）。
                 raise ApiError(404, "接口不存在")
 
+            if not self._same_origin():
+                raise ApiError(403, "跨源请求被拒绝")
+            if path.startswith("/api/consumer/"):
+                subpath = path.removeprefix("/api/consumer/")
+                if subpath.split("/")[-1] in {"file", "preview", "screenshot"}:
+                    self._file(subpath)
+                else:
+                    self._send(200, consumer.get(subpath))
+                return
+
             if path == "/api/dashboard":
                 self._send(200, _dashboard_payload())
                 return
@@ -241,6 +272,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if path == "/api/private/jobs":
                 items = job_catalog.list_jobs(
                     query=(query.get("q") or [""])[0],
+                    location=(query.get("location") or [""])[0],
+                    category=(query.get("category") or [""])[0],
                     provider=(query.get("provider") or [""])[0],
                     state=(query.get("state") or [""])[0],
                     sort=(query.get("sort") or ["recent"])[0],
@@ -265,7 +298,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 self._send(200, app) if app else self._send(404, {"error": "岗位不存在"})
                 return
             raise ApiError(404, "接口不存在")
-        except ApiError as e:
+        except (ApiError, ConsumerError) as e:
             self._send(e.status, {"error": e.args[0]})
         except (ValueError, json.JSONDecodeError) as e:
             self._send(400, {"error": str(e)})
@@ -279,6 +312,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
             if PUBLIC_MODE:
                 raise ApiError(404, "接口不存在")
             path = urlparse(self.path).path
+            if path.startswith("/api/consumer/"):
+                if self.headers.get_content_type() != "application/json":
+                    raise ApiError(415, "请使用 JSON 请求")
+                self._send(200, consumer.post(path.removeprefix("/api/consumer/"), self._read_json()))
+                return
             if path == "/api/sync":
                 # 重新读取本机已有记录（seen/apply_log/tracker → SQLite），不触网。
                 imported = application_store.import_existing_sources()
@@ -344,7 +382,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     self._send(404, {"error": "候选不存在"})
                 return
             raise ApiError(404, "接口不存在")
-        except ApiError as e:
+        except (ApiError, ConsumerError) as e:
             self._send(e.status, {"error": e.args[0]})
         except (ValueError, json.JSONDecodeError) as e:
             self._send(400, {"error": str(e)})
@@ -376,6 +414,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
             payload = self._read_json()
             if path.startswith("/api/applications/"):
                 app_id = path.removeprefix("/api/applications/")
+                if consumer_store.preparation(app_id) and "status" in payload:
+                    existing = application_store.get_application(app_id)
+                    attempt = consumer_store.attempt(app_id) or {}
+                    followup = {"interview", "offer", "hired", "rejected", "no_response", "offer_declined", "withdrawn"}
+                    if payload["status"] != (existing or {}).get("status") and not (attempt.get("outcome") in {"submitted", "user_confirmed"} and payload["status"] in followup):
+                        raise ApiError(409, "请在申请详情中处理本次准备或核实提交结果")
                 app = application_store.update_application(app_id, payload)
                 if app is None:
                     raise ApiError(404, "岗位不存在")
@@ -428,6 +472,7 @@ def _wait_for_frontend(url: str, timeout_s: int = 90) -> bool:
 def run(api_port: int = 8765, frontend_port: int = 4173, *, api_only: bool = False,
         open_browser: bool = True, prod: bool = False) -> int:
     config.ensure_dirs()
+    consumer_store.recover()
     job_tasks.start_worker()
     imported = application_store.import_existing_sources()
     learned = form_learning.import_historical_snapshots()

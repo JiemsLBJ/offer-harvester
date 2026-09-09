@@ -30,9 +30,12 @@ TASKS_PATH = config.STATE_DIR / "tasks.json"
 TASK_KINDS = {
     "fill_job": {"params": {"job_id": str}},
     "refresh_source": {"params": {"source": str, "keyword": str, "location": str}},
+    "prepare_application": {"params": {"application_id": str, "run_id": str}},
+    "review_application": {"params": {"application_id": str, "run_id": str}},
+    "submit_application": {"params": {"application_id": str, "run_id": str, "review_id": str}},
 }
 
-_lock = threading.Lock()
+_lock = threading.RLock()
 _queue: "queue.Queue[str]" = queue.Queue()
 _tasks: dict[str, dict[str, Any]] = {}
 _worker: threading.Thread | None = None
@@ -49,20 +52,18 @@ def _load_persisted() -> None:
     except (OSError, ValueError):
         return
     for task_id, task in (payload.get("tasks") or {}).items():
-        if task.get("status") == "running":
+        if task.get("status") in {"queued", "running"}:
             task["status"] = "interrupted"
             task["error"] = "服务重启导致任务中断；请重新发起"
         _tasks[task_id] = task
 
 
 def _persist() -> None:
-    try:
+    with _lock:
         config.ensure_dirs()
         tmp = TASKS_PATH.with_suffix(".json.tmp")
         tmp.write_text(json.dumps({"tasks": _tasks}, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(TASKS_PATH)
-    except Exception:
-        pass
 
 
 def start_worker() -> None:
@@ -85,8 +86,8 @@ def _run_worker() -> None:
             continue
         task["status"] = "running"
         task["started_at"] = _now()
-        _persist()
         try:
+            _persist()
             runner = _resolve_runner(task)
             result = runner(task["params"], lambda message: _progress(task_id, message))
             task["status"] = "succeeded" if not result.get("partial") else "partial"
@@ -95,13 +96,20 @@ def _run_worker() -> None:
             task["status"] = "failed"
             task["error"] = f"{type(error).__name__}: {error}"
         task["finished_at"] = _now()
-        _persist()
+        try:
+            _persist()
+        except OSError:
+            # The in-memory failure remains visible; a disk error must not kill the worker.
+            task["status"] = "failed"
+            task["error"] = "任务记录未能写入磁盘，请检查可用空间和文件权限后继续"
+        _queue.task_done()
 
 
 def _progress(task_id: str, message: str) -> None:
     task = _tasks.get(task_id)
     if task is not None:
-        task.setdefault("progress", []).append({"ts": _now(), "message": str(message)[:500]})
+        detail = {"stage": str(message.get("stage", "")), "message": str(message.get("message", ""))[:500]} if isinstance(message, dict) else {"message": str(message)[:500]}
+        task.setdefault("progress", []).append({"ts": _now(), **detail})
         if len(task["progress"]) > 200:
             task["progress"] = task["progress"][-200:]
         _persist()
@@ -109,6 +117,12 @@ def _progress(task_id: str, message: str) -> None:
 
 def _resolve_runner(task: dict[str, Any]) -> Callable[[dict, Callable[[str], None]], dict]:
     kind = task["kind"]
+    if kind == "prepare_application":
+        from .consumer import run_preparation
+        return run_preparation
+    if kind in {"review_application", "submit_application"}:
+        from .consumer_browser import run_review, run_submit
+        return run_review if kind == "review_application" else run_submit
     if kind == "fill_job":
         from . import job_tasks
 
@@ -139,7 +153,10 @@ def submit_task(kind: str, params: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("fill_job 需要 job_id")
     if kind == "refresh_source" and not clean.get("source"):
         raise ValueError("refresh_source 需要 source")
-    key = f"{kind}:{clean.get('job_id') or clean.get('source')}:{clean.get('keyword') or ''}"
+    if kind in {"prepare_application", "review_application", "submit_application"}:
+        if not clean.get("application_id") or not clean.get("run_id") or (kind == "submit_application" and not clean.get("review_id")):
+            raise ValueError("缺少申请或本次准备身份")
+    key = f"{kind}:{clean.get('application_id') or clean.get('job_id') or clean.get('source')}:{clean.get('run_id') or clean.get('keyword') or ''}:{clean.get('review_id') or ''}"
     with _lock:
         for task in _tasks.values():
             if task.get("idempotency_key") == key and task.get("status") in {"queued", "running"}:
@@ -155,7 +172,11 @@ def submit_task(kind: str, params: dict[str, Any]) -> dict[str, Any]:
             "created_at": _now(),
         }
         _tasks[task_id] = task
-        _persist()
+        try:
+            _persist()
+        except Exception:
+            _tasks.pop(task_id, None)
+            raise
     _queue.put(task_id)
     return task
 

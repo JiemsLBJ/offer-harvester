@@ -48,6 +48,8 @@ function RealDetail({ jobId }: { jobId: string }) {
   const [error, setError] = useState("");
   // 私人叠加可选：404（公开模式/未登录语境）不阻塞公开浏览（R04）
   const [decision, setDecision] = useState<{ favorite: number } | null>(null);
+  const [privateAvailable, setPrivateAvailable] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!jobId) return;
@@ -56,7 +58,7 @@ function RealDetail({ jobId }: { jobId: string }) {
       .then((data) => { if (active) setJob(data as unknown as PublicJob); })
       .catch((err: unknown) => { if (active) setError(err instanceof Error ? err.message : "暂时无法加载岗位"); });
     api.privateJob(jobId)
-      .then((data) => { if (active) setDecision((data as unknown as { decision: { favorite: number } | null }).decision ?? null); })
+      .then((data) => { if (active) { setDecision((data as unknown as { decision: { favorite: number } | null }).decision ?? null); setPrivateAvailable(true); } })
       .catch(() => { /* 私人不可用：只影响收藏叠加 */ });
     return () => { active = false; };
   }, [jobId]);
@@ -79,7 +81,7 @@ function RealDetail({ jobId }: { jobId: string }) {
           <p className="page-sub">{job.company} · {job.location || "地点未提供"}</p>
           <dl className="fact-grid">
             <div className="fact"><dt>薪资</dt><dd>{job.salary_raw || "薪资未公布"}</dd></div>
-            <div className="fact"><dt>状态</dt><dd>{job.state === "open" ? "在招" : job.state === "expired" ? "已过期" : "已关闭"}</dd></div>
+            <div className="fact"><dt>状态</dt><dd>{{ open: "在招", expired: "已过期", closed: "已关闭" }[job.state] || "需要核实"}</dd></div>
             <div className="fact"><dt>信息更新时间</dt><dd>{job.last_detail_at?.slice(0, 16) || "未提供"}</dd></div>
             <div className="fact"><dt>首次发现</dt><dd>{job.first_seen_at?.slice(0, 10) || "未提供"}</dd></div>
           </dl>
@@ -87,15 +89,18 @@ function RealDetail({ jobId }: { jobId: string }) {
             ? <div className="jd-text">{job.jd_text}</div>
             : <p className="jd-missing">该来源没有提供完整职位描述。可到原网页查看。</p>}
           <CtaBar>
+            <button className="btn btn-secondary" disabled={!privateAvailable || saving} aria-pressed={favorited} onClick={async () => {
+              setSaving(true);
+              try { await api.setDecision(jobId, { favorite: !favorited }); setDecision({ favorite: favorited ? 0 : 1 }); }
+              catch (e) { setError(e instanceof Error ? e.message : "收藏未能保存"); }
+              finally { setSaving(false); }
+            }}>{favorited ? "取消收藏" : "收藏"}</button>
             <button className="btn btn-secondary" onClick={() => window.open(job.sources?.[0]?.url ?? "", "_blank", "noopener,noreferrer")} disabled={!job.sources?.[0]?.url}>
               打开原网页 <Open20Regular aria-hidden />
             </button>
-            <button
-              className="btn btn-primary"
-              onClick={() => alert("真实模式的准备流程将在下一阶段（D2）接入；当前可在本机使用命令行流程（见 docs/usage.md）。")}
-            >
+            <Link className="btn btn-primary" href={`/jobs/${jobId}/prepare`}>
               准备这份申请
-            </button>
+            </Link>
           </CtaBar>
           <span className="sr-only">{favorited ? "已收藏" : "未收藏"}</span>
         </div>

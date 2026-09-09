@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import sys
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 
@@ -56,3 +56,16 @@ def confirm(ctx: ConfirmContext) -> bool:
         print(render(ctx))
         ans = input("> ").strip()
     return ans.lower() in {"y", "yes", "确认", "是", "ok"}
+
+
+def confirm_web(ctx: ConfirmContext, reviewed: ConfirmContext, *, acknowledged: bool) -> bool:
+    """Same confirmation boundary for a server-validated, single-use web review.
+
+    The caller must reserve/consume the durable review and validate its page/file
+    bindings. This function never reads a default answer or turns raw_input into
+    consent; the reviewed recipient, role and materials must still be identical.
+    CLI confirm() remains unchanged.
+    """
+    if acknowledged is not True or ctx.raw_input is not None or reviewed.raw_input is not None:
+        return False
+    return asdict(ctx) == asdict(reviewed) and bool(ctx.company and ctx.job_title and ctx.url and ctx.resume)

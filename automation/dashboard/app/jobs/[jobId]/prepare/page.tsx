@@ -14,6 +14,12 @@ import { ActivityLine, CtaBar, DemoBadge, Notice, StatusPill } from "@/app/compo
 const STEPS = ["确认条件", "准备材料", "填写申请", "检查并提交"] as const;
 
 export default function PreparePage() {
+  const { mode } = useDemo();
+  return mode === "real" ? <RealPrepare /> : <DemoPreparePage />;
+}
+
+import { RealPrepare } from "@/app/components/consumer-flow";
+function DemoPreparePage() {
   const params = useParams<{ jobId: string }>();
   const demo = useDemo();
   const jobId = params?.jobId ?? "";

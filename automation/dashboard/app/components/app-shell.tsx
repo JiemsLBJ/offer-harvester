@@ -32,7 +32,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (!demo.ready) return <main className="page" role="status">正在读取本机设置…</main>;
   const legacy = pathname.startsWith("/dashboard");
   const real = legacy || demo.mode === "real";
-  const demoOnly = demo.mode === "real" && (pathname === "/me/preferences" || pathname === "/me/resumes" || pathname === "/onboarding" || pathname.endsWith("/prepare") || pathname.startsWith("/applications/"));
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
   const needsAttention = !real
@@ -68,7 +67,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="main-col">
         {demo.error && <div style={{ padding: "0 16px" }}><Notice tone="warn" title={demo.error} /></div>}
-        {demoOnly ? <main className="page"><h1 className="page-h1">这项体验尚未接入真实数据</h1><p className="page-sub">可以回到本机看板管理真实记录，或切换到演示体验。</p><Link className="btn btn-primary" href="/dashboard">打开本机看板</Link><button className="btn btn-secondary" onClick={() => demo.setMode("demo")}>切换到演示</button></main> : children}
+        {children}
         <nav className="bottom-nav" aria-label="主导航">
           <div className="bottom-nav-inner">
             {TABS.map(({ href, label, icon: Icon }) => (

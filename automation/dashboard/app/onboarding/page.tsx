@@ -15,6 +15,12 @@ const FIELDS = ["数据分析", "产品", "开发", "设计", "运营", "不确�
 const CITIES = ["上海", "北京", "杭州", "深圳", "广州", "成都", "不确定，先看看"];
 
 export default function OnboardingPage() {
+  const { mode } = useDemo();
+  return mode === "real" ? <RealProfile /> : <DemoOnboardingPage />;
+}
+
+import { RealProfile } from "@/app/components/consumer-profile";
+function DemoOnboardingPage() {
   const router = useRouter();
   const demo = useDemo();
   const [step, setStep] = useState(0);

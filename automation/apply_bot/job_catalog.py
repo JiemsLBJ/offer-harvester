@@ -97,7 +97,8 @@ def connect(path: Path | str | None = None) -> sqlite3.Connection:
     # 与 application_store 共用同一个业务 SQLite（任务书 R2：在现有 SQLite 中扩展）。
     target = Path(path) if path else config.APPLICATION_DB
     target.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(target, timeout=30)
+    from .sqlite_connection import ClosingConnection
+    conn = sqlite3.connect(target, timeout=30, factory=ClosingConnection)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")

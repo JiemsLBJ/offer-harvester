@@ -63,6 +63,7 @@ with sync_playwright() as p:
 
     def context(seed=None, width=1440, dark=False):
         ctx=browser.new_context(viewport={'width':width,'height':844 if width<768 else 1000}, reduced_motion='reduce')
+        ctx.add_init_script("if(!localStorage.getItem('oh-mode')) localStorage.setItem('oh-mode','demo')")
         if seed:
             ctx.add_init_script('if(!localStorage.getItem('+json.dumps(KEY)+')) localStorage.setItem('+json.dumps(KEY)+','+json.dumps(json.dumps(seed, ensure_ascii=False))+');')
         if dark: ctx.add_init_script("localStorage.setItem('oh-theme','dark')")
@@ -73,6 +74,8 @@ with sync_playwright() as p:
             status=200
             if path.startswith('/api/private/'):
                 status=404; data={'error':'public mode fixture'}
+            elif path=='/api/consumer/applications': data={'items':[{**real_app, 'stage':'filled','label':'已填写，等待审核','preparation':{},'material':None,'review':None,'attempt':None,'stale':False}]}
+            elif path=='/api/consumer/profile': data={'profile':{'identity':{'name':'测试用户'},'education':[],'projects':[],'experience':[],'skills':{},'awards':[],'self_intro':{},'availability':{}},'version':'fixture','preferences':{},'exists':True,'missing':['教育经历']}
             elif path=='/api/dashboard': data=dashboard
             elif path=='/api/jobs': data={'items':[public_job],'total':1,'page':1,'per_page':30}
             elif path.startswith('/api/jobs/'): data=public_job
@@ -96,7 +99,12 @@ with sync_playwright() as p:
 
     def go(page,path):
         page.goto(args.base_url+path,wait_until='networkidle')
-        page.wait_for_function("!!document.querySelector('.app-frame')")
+        try:
+            page.wait_for_function("!!document.querySelector('.app-frame')", timeout=30000)
+        except Exception:
+            record('failed_navigation', {'path':path, 'url':page.url, 'body':page.locator('body').inner_text()[:3000], 'errors':errors})
+            page.screenshot(path=str(OUT/'failed-navigation.png'), full_page=True)
+            raise
 
     def state(page): return page.evaluate('(key)=>JSON.parse(localStorage.getItem(key))',KEY)
     def app(page, job='job-yunshan-da'): return state(page)['applications']['app-'+job]
@@ -271,7 +279,7 @@ with sync_playwright() as p:
     assert '本机接口测试公司' in page.locator('main').inner_text()
     assert '云杉科技' not in page.locator('main').inner_text()
     go(page,'/me/preferences')
-    assert '尚未接入真实数据' in page.locator('main').inner_text()
+    assert '完善求职资料' in page.locator('main').inner_text()
     for path in ['/dashboard','/dashboard/pipeline','/dashboard/requirements','/dashboard/sources']:
         go(page,path)
         assert '无法连接' not in page.locator('main').inner_text()

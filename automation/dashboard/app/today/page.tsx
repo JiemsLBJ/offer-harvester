@@ -13,6 +13,12 @@ import { JobCard } from "@/app/components/job-card";
 import { Card, CtaBar, EmptyState, Section, StatusPill } from "@/app/components/ui";
 
 export default function TodayPage() {
+  const { mode } = useDemo();
+  return mode === "real" ? <RealToday /> : <DemoTodayPage />;
+}
+
+import { RealToday } from "@/app/components/consumer-home";
+function DemoTodayPage() {
   const router = useRouter();
   const demo = useDemo();
 

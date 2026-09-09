@@ -62,7 +62,8 @@ def stable_application_id(portal: str, company: str, title: str, url: str) -> st
 def connect(path: Path | None = None) -> sqlite3.Connection:
     target = path or config.APPLICATION_DB
     target.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(target)
+    from .sqlite_connection import ClosingConnection
+    conn = sqlite3.connect(target, timeout=30, factory=ClosingConnection)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")

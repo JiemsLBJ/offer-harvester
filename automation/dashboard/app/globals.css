@@ -506,3 +506,36 @@ button.row:hover { background: var(--surface-2); }
 
 /* 弹窗打开时锁定背景滚动 */
 body.sheet-open { overflow: hidden; }
+
+/* D2 real local flow. Reuse the site's type, spacing and theme tokens. */
+.consumer-page { max-width: 900px; }
+.consumer-page > .text-btn { display: inline-flex; margin-bottom: 14px; }
+.consumer-stack { display: flex; flex-direction: column; gap: 20px; margin-top: 20px; min-width: 0; }
+.consumer-stack .consumer-stack { margin-top: 0; }
+.consumer-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.consumer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.consumer-field { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; min-width: 0; }
+.consumer-field input[type=file] { width: 100%; min-width: 0; padding: 10px 0; }
+.consumer-field textarea { resize: vertical; min-height: 110px; line-height: 1.65; }
+.consumer-check { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; line-height: 1.7; cursor: pointer; }
+.consumer-check input { flex: 0 0 auto; width: 20px; height: 20px; margin-top: 3px; accent-color: var(--accent); }
+.consumer-actions, .consumer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px 0; }
+.consumer-row { justify-content: space-between; margin: 0; }
+.consumer-condition { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.consumer-condition p { margin: 6px 0 0; }
+.consumer-condition > div { min-width: 0; overflow-wrap: anywhere; }
+.consumer-condition .pill { flex-shrink: 0; }
+.consumer-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.consumer-filename { overflow-wrap: anywhere; }
+.consumer-preview { margin: 16px 0; }
+.consumer-preview img { display: block; max-width: 100%; height: auto; margin: 16px auto; border: 1px solid var(--line); border-radius: 8px; }
+.consumer-page summary { cursor: pointer; padding: 14px 0; }
+.consumer-page li { margin: 8px 0; overflow-wrap: anywhere; }
+.consumer-timeline { padding-left: 20px; }
+.consumer-timeline time { display: block; margin-top: 6px; font-size: 13px; }
+.consumer-menu { display: flex; align-items: center; justify-content: space-between; min-height: 48px; color: inherit; text-decoration: none; }
+@media (max-width: 599px) {
+  .consumer-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .consumer-condition { gap: 8px; }
+  .consumer-condition .pill { font-size: 12px; }
+}

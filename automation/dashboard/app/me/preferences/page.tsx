@@ -14,6 +14,12 @@ const MISSING_HINTS: Record<string, string> = {
 };
 
 export default function PreferencesPage() {
+  const { mode } = useDemo();
+  return mode === "real" ? <RealProfile /> : <DemoPreferencesPage />;
+}
+
+import { RealProfile } from "@/app/components/consumer-profile";
+function DemoPreferencesPage() {
   const demo = useDemo();
   const profile = demo.state.profile;
   const missing = profile.missing;

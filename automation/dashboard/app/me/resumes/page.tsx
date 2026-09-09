@@ -10,6 +10,12 @@ import { DEMO_JOB_BY_ID, resumePreviewHtml } from "@/app/lib/demo/data";
 import { DemoBadge, StatusPill } from "@/app/components/ui";
 
 export default function ResumesPage() {
+  const { mode } = useDemo();
+  return mode === "real" ? <RealMaterials /> : <DemoResumesPage />;
+}
+
+import { RealMaterials } from "@/app/components/consumer-home";
+function DemoResumesPage() {
   const demo = useDemo();
   const [view, setView] = useState<"resume" | "notes">("resume");
   const apps = demo.listApplications().filter((a) => a.material);

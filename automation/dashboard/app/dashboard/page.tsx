@@ -90,7 +90,7 @@ export default function RealDashboardPage() {
             <span className="metric"><span>资料缺口</span><strong className="num">{payload.summary.missing_fields}</strong></span>
           </div>
 
-          <div role="tablist" aria-label="看板分类" style={{ display: "flex", gap: 8, margin: "8px 0 14px" }}>
+          <div role="tablist" aria-label="看板分类" style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "8px 0 14px" }}>
             {TABS.map((t) => (
               <button key={t.key} role="tab" aria-selected={tab === t.key}
                 className={`pill ${tab === t.key ? "pill-accent" : "pill-neutral"}`}

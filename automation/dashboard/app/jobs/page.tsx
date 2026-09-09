@@ -34,8 +34,8 @@ export default function JobsPage() {
   const empType = params.get("type") ?? "全部";
   const favOnly = params.get("fav") === "1";
   const q = urlQ;
-  const setQ = (value: string) => pushUrl({ q: value || null });
-  const setCity = (value: string) => pushUrl({ city: value || null });
+  const setQ = (value: string) => pushUrl({ q: value || null, page: null });
+  const setCity = (value: string) => pushUrl({ city: value || null, page: null });
   const setEmpType = (value: string) => pushUrl({ type: value === "全部" ? null : value });
   const setFavOnly = (value: boolean) => pushUrl({ fav: value ? "1" : null });
   const [moreOpen, setMoreOpen] = useState(false);
@@ -56,19 +56,22 @@ export default function JobsPage() {
   const [realJobs, setRealJobs] = useState<RealJob[] | null>(null);
   const [realError, setRealError] = useState("");
   const [realLoading, setRealLoading] = useState(false);
+  const [realTotal, setRealTotal] = useState(0);
+  const realPage = Math.max(1, Number(params.get("page")) || 1);
   const requestId = useRef(0);
   useEffect(() => {
     if (demo.mode !== "real") return;
     const id = ++requestId.current;
     setRealLoading(true);
-    const qs: Record<string, string> = { per_page: "30" };
+    const qs: Record<string, string> = { per_page: "30", page: String(realPage) };
     if (q) qs.q = q;
     if (city) qs.location = city;
-    api.jobs(qs)
-      .then((data) => { if (id === requestId.current) { setRealJobs((data as unknown as { items: RealJob[] }).items ?? []); setRealError(""); } })
+    if (favOnly) qs.favorite = "1";
+    (favOnly ? api.privateJobs(qs) : api.jobs(qs))
+      .then((data) => { if (id === requestId.current) { setRealJobs((data as unknown as { items: RealJob[] }).items ?? []); setRealTotal(data.total); setRealError(""); } })
       .catch((err: unknown) => { if (id === requestId.current) setRealError(err instanceof Error ? err.message : "暂时无法连接本机数据服务"); })
       .finally(() => { if (id === requestId.current) setRealLoading(false); });
-  }, [q, city, demo.mode]);
+  }, [q, city, favOnly, realPage, demo.mode]);
 
   const demoJobs = useMemo(() => {
     let list = DEMO_JOBS;
@@ -115,7 +118,7 @@ export default function JobsPage() {
           <select className="select" style={{ width: "auto", minWidth: 120 }} aria-label="城市" value={city}
             onChange={(e) => setCity(e.target.value)}>
             <option value="">全部城市</option>
-            {cities.map((c) => <option key={c}>{c}</option>)}
+            {Array.from(new Set([city, ...cities])).filter(Boolean).map((c) => <option key={c}>{c}</option>)}
           </select>
           {demo.mode === "demo" && <select className="select" style={{ width: "auto", minWidth: 120 }} aria-label="岗位类型" value={empType}
             onChange={(e) => setEmpType(e.target.value)}>
@@ -132,6 +135,7 @@ export default function JobsPage() {
             </button>
           )}
           {demo.mode === "demo" && <button className="btn btn-secondary" onClick={() => setMoreOpen(true)}>更多筛选</button>}
+          {demo.mode === "real" && <button className="btn btn-secondary" aria-pressed={favOnly} onClick={() => pushUrl({ fav: favOnly ? null : "1", page: null })}>{favOnly ? "查看全部岗位" : "只看收藏"}</button>}
         </div>
       </div>
 
@@ -143,6 +147,7 @@ export default function JobsPage() {
         </div>
       )}
       {demo.mode === "real" && realLoading && <Skeleton rows={4} />}
+      {demo.mode === "real" && realTotal > 30 && <div className="consumer-actions"><button className="btn btn-secondary" disabled={realPage <= 1 || realLoading} onClick={() => pushUrl({ page: String(realPage - 1) })}>上一页</button><span>第 {realPage} 页 · 共 {realTotal} 个岗位</span><button className="btn btn-secondary" disabled={realPage * 30 >= realTotal || realLoading} onClick={() => pushUrl({ page: String(realPage + 1) })}>下一页</button></div>}
       {demo.mode === "real" && !realLoading && realJobs !== null && (
         realJobs.length === 0 ? (
           <div className="card"><EmptyState icon="🔎" title="没有匹配的岗位"

@@ -10,6 +10,12 @@ import { DEMO_RESUME_BASE } from "@/app/lib/demo/data";
 import { CtaBar, DemoBadge } from "@/app/components/ui";
 
 export default function MePage() {
+  const { mode } = useDemo();
+  return mode === "real" ? <RealMe /> : <DemoMePage />;
+}
+
+import { RealMe } from "@/app/components/consumer-home";
+function DemoMePage() {
   const demo = useDemo();
   const router = useRouter();
   const profile = demo.state.profile;

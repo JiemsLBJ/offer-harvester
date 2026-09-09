@@ -17,6 +17,12 @@ function newConfirmation(materialId: string, formId: string): SubmitConfirmation
 }
 
 export default function ApplicationDetailPage() {
+  const { mode } = useDemo();
+  return mode === "real" ? <RealApplication /> : <DemoApplicationDetailPage />;
+}
+
+import { RealApplication } from "@/app/components/consumer-flow";
+function DemoApplicationDetailPage() {
   const params = useParams<{ applicationId: string }>();
   const router = useRouter();
   const demo = useDemo();

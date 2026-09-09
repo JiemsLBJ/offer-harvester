@@ -71,6 +71,13 @@ def run(application_id: str, *, check_only: bool = False,
     if app is None:
         print(f"未找到申请记录: {application_id}")
         return 2
+    from . import consumer_store
+    if consumer_store.preparation(application_id) and not check_only:
+        print("这份申请绑定了网页审核，请在申请详情中检查并确认，或记录人工核实结果。")
+        return 2
+    if not check_only and not mark_submitted and (app.get("status") in consumer_store.TERMINAL or consumer_store.attempt(application_id)):
+        print("该申请已提交或结果待核实，禁止重复提交。")
+        return 2
     url = app.get("url") or ""
     if not url:
         print("该记录没有岗位 URL，无法执行恢复提交")

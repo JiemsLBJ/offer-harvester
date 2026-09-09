@@ -61,7 +61,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<DemoState>(createInitialState);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
-  const [mode, setModeState] = useState<Mode>("demo");
+  const [mode, setModeState] = useState<Mode>("real");
   const timers = useRef(new Set<number>());
   const alive = useRef(false);
   const dispatchRef = useRef<(action: Action) => Result>(async () => "演示资料正在加载");

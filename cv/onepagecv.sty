@@ -1,0 +1,79 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{onepagecv}[2026/09/02 One-page Chinese ATS resume style]
+
+\RequirePackage[a4paper,top=10mm,bottom=9mm,left=13mm,right=13mm]{geometry}
+\RequirePackage{fontspec}
+\RequirePackage{luatexja-fontspec}
+\RequirePackage{xcolor}
+\RequirePackage{enumitem}
+\RequirePackage{tabularx}
+\RequirePackage{array}
+\RequirePackage{needspace}
+\RequirePackage{graphicx}
+\RequirePackage[unicode,colorlinks=true,urlcolor=blue!55!black]{hyperref}
+\RequirePackage{microtype}
+
+\IfFontExistsTF{Arial}{\setmainfont{Arial}\setsansfont{Arial}}{\setmainfont{TeX Gyre Heros}\setsansfont{TeX Gyre Heros}}
+\IfFontExistsTF{Microsoft YaHei}{\setmainjfont{Microsoft YaHei}\setsansjfont{Microsoft YaHei}}{\setmainjfont{FandolHei-Regular}\setsansjfont{FandolHei-Regular}}
+
+\definecolor{CVBlue}{HTML}{174F7A}
+\definecolor{CVGray}{HTML}{737373}
+\definecolor{CVText}{HTML}{1F1F1F}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\setlength{\tabcolsep}{0pt}
+\raggedbottom
+\color{CVText}
+\AtBeginDocument{\fontsize{9.55pt}{12.05pt}\selectfont}
+\hypersetup{pdfpagemode=UseNone,pdftitle={Resume}}
+
+\newcommand{\cvheader}[2]{%
+  \begin{center}
+    {\color{CVBlue}\fontsize{21pt}{23pt}\selectfont\bfseries #1}\par
+    \vspace{2pt}
+    {\color{CVGray}\fontsize{9pt}{11pt}\selectfont #2}
+  \end{center}
+  \vspace{-4pt}
+}
+
+\newcommand{\cvheaderphoto}[3]{%
+  \noindent
+  \begin{minipage}[c]{0.84\linewidth}
+    \centering
+    {\color{CVBlue}\fontsize{21pt}{23pt}\selectfont\bfseries #1}\par
+    \vspace{2pt}
+    {\color{CVGray}\fontsize{9pt}{11pt}\selectfont #2}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.12\linewidth}
+    \raggedleft
+    \includegraphics[width=18mm,height=25.2mm,keepaspectratio]{#3}
+  \end{minipage}
+  \vspace{-2pt}
+}
+
+\newcommand{\cvsection}[1]{%
+  \needspace{3\baselineskip}%
+  \vspace{4pt}%
+  {\color{CVBlue}\fontsize{11.4pt}{13pt}\selectfont\bfseries #1}\par
+  \vspace{1pt}%
+  {\color{CVBlue}\hrule height 0.6pt}%
+  \vspace{2.8pt}%
+}
+
+\newcommand{\cventryline}[2]{%
+  \begin{tabularx}{\linewidth}{@{}>{\bfseries}X>{\raggedleft\arraybackslash\color{CVGray}}p{0.25\linewidth}@{}}
+    #1 & #2
+  \end{tabularx}%
+  \vspace{-1pt}%
+}
+
+\newenvironment{cvitems}{%
+  \begin{itemize}[leftmargin=1.45em,label=\textbullet,itemsep=0.35pt,topsep=0.7pt,parsep=0pt,partopsep=0pt]
+}{%
+  \end{itemize}
+  \vspace{-1.4pt}
+}
+
+\newcommand{\cvskill}[2]{\textbf{#1：}#2}

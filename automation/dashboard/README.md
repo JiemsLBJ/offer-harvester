@@ -1,5 +1,7 @@
 # Offer Harvester 双站：岗位发现 + 求职进度中心
 
+**D2 本机真实流程已接入**：双击仓库根目录的 `启动求职助手.cmd`，进入真实资料、简历生成、申请准备与逐岗位审核界面。首次需要已有 Python、Node.js、Chrome 与简历排版环境；启动器会自检并提示缺失项。具体步骤和当前限制见 [D2 本机使用说明](../../docs/D2_LOCAL_USAGE.md)，实现及测试见 [D2 实施记录](../../docs/D2_IMPLEMENTATION.md)。真实门户联调按用户要求留到后续。
+
 本机两个入口共用一个 Next.js 前端（`automation/dashboard/`）与一个 Python API
 （`python -m apply_bot.dashboard`，端口 8765）：
 

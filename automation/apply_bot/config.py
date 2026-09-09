@@ -7,19 +7,19 @@ from pathlib import Path
 # 工作区根 = automation/apply_bot 的上两级
 WORKSPACE = Path(__file__).resolve().parents[2]
 AUTOMATION_DIR = WORKSPACE / "automation"
-PROFILE_JSON = AUTOMATION_DIR / "profile" / "profile.json"
-CV_DIR = WORKSPACE / "cv"
+PROFILE_JSON = Path(os.environ.get("OH_PROFILE_PATH") or (AUTOMATION_DIR / "profile" / "profile.json"))
+CV_DIR = Path(os.environ.get("OH_CV_DIR") or (WORKSPACE / "cv"))
 DOCUMENTS_DIR = WORKSPACE / "documents"
-TRACKER_CSV = WORKSPACE / "job_search_tracker.csv"
+TRACKER_CSV = Path(os.environ.get("OH_TRACKER_PATH") or (WORKSPACE / "job_search_tracker.csv"))
 SEEN_JOBS_JSON = WORKSPACE / "job_scraper" / "seen_jobs.json"
 
 # 专用 Chrome 用户数据目录：首次运行时打开浏览器由用户扫码登录一次，之后复用会话
-CHROME_PROFILE_DIR = AUTOMATION_DIR / "apply_bot" / ".chrome-profile"
+CHROME_PROFILE_DIR = Path(os.environ.get("OH_CHROME_PROFILE_PATH") or (AUTOMATION_DIR / "apply_bot" / ".chrome-profile"))
 STATE_DIR = Path(os.environ.get("OH_STATE_DIR") or (AUTOMATION_DIR / "apply_bot" / "state"))
 APPLY_LOG = STATE_DIR / "apply_log.json"
 # 业务 SQLite；测试可用 OH_DB_PATH 指到临时目录，避免触碰真实数据。
 APPLICATION_DB = Path(os.environ.get("OH_DB_PATH") or (STATE_DIR / "job_search.db"))
-SUPPLEMENTAL_PROFILE_JSON = AUTOMATION_DIR / "profile" / "supplemental_profile.json"
+SUPPLEMENTAL_PROFILE_JSON = Path(os.environ.get("OH_SUPPLEMENTAL_PROFILE_PATH") or (PROFILE_JSON.parent / "supplemental_profile.json"))
 PROFILE_UPDATE_LOG = STATE_DIR / "profile_updates.json"
 SOURCE_RUN_LOG = STATE_DIR / "source_runs.jsonl"
 EMAIL_DRAFT_DIR = STATE_DIR / "email_drafts"
